@@ -1,0 +1,132 @@
+# Directories
+SRC_DIR   = ./src
+INC_DIR   = ./inc
+BUILD_DIR = ./build
+BIN_DIR   = ./bin
+INT_DIR   = $(SRC_DIR)/interrupts
+STDIO_DIR = $(SRC_DIR)/stdlib
+INPUT_DIR = $(SRC_DIR)/keyboardinput
+
+# Source files
+C_SOURCES   = $(SRC_DIR)/kernel.c \
+              $(SRC_DIR)/vga.c \
+              $(SRC_DIR)/util.c \
+              $(INT_DIR)/idt.c \
+			  $(SRC_DIR)/timer.c \
+			  $(STDIO_DIR)/stdio.c \
+			  $(SRC_DIR)/keyboard.c \
+			  $(INPUT_DIR)/input.c \
+			  $(SRC_DIR)/shell.c 
+
+ASM_SOURCES = $(SRC_DIR)/kernel.asm \
+              $(INT_DIR)/idt.asm \
+              $(STDIO_DIR)/div64.asm 
+
+BOOT_SRC    = $(SRC_DIR)/boot.asm
+LINKER      = $(SRC_DIR)/linkerScript.ld
+
+# Object files
+# C_OBJECTS   = $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(patsubst $(INT_DIR)/%.c,$(BUILD_DIR)/%.o,$(C_SOURCES)))
+
+C_OBJECTS = \
+    $(BUILD_DIR)/kernel.o \
+    $(BUILD_DIR)/vga.o \
+    $(BUILD_DIR)/util.o \
+    $(BUILD_DIR)/timer.o \
+    $(BUILD_DIR)/idt.o \
+    $(BUILD_DIR)/stdio.o \
+    $(BUILD_DIR)/keyboard.o \
+    $(BUILD_DIR)/input.o \
+    $(BUILD_DIR)/shell.o 
+			  
+ASM_OBJECTS = \
+    $(BUILD_DIR)/kernel.asm.o \
+    $(BUILD_DIR)/idt.asm.o \
+    $(BUILD_DIR)/div64.asm.o
+
+OBJECTS     = $(C_OBJECTS) $(ASM_OBJECTS)
+
+# Toolchain
+CC      = i686-elf-gcc
+LD      = i686-elf-ld
+OBJCOPY = i686-elf-objcopy
+NASM    = nasm
+
+# Flags
+CFLAGS  = -g -ffreestanding -nostdlib -nostartfiles -nodefaultlibs \
+          -Wall -Wextra -O0 -I$(INC_DIR) -std=gnu99
+LDFLAGS = -T $(LINKER)
+NASMFLAGS = -f elf -g
+BINFLAGS  = -f bin
+
+.PHONY: all clean dirs run
+
+all: dirs $(BIN_DIR)/os.bin
+
+# Create directories
+dirs:
+	@mkdir -p $(BUILD_DIR) $(BIN_DIR)
+
+# Bootloader (flat binary)
+$(BIN_DIR)/boot.bin: $(BOOT_SRC)
+	$(NASM) $(BINFLAGS) $< -o $@
+
+# Assembly sources
+$(BUILD_DIR)/kernel.asm.o: $(SRC_DIR)/kernel.asm
+	$(NASM) $(NASMFLAGS) $< -o $@
+
+$(BUILD_DIR)/idt.asm.o: $(INT_DIR)/idt.asm
+	$(NASM) $(NASMFLAGS) $< -o $@
+
+$(BUILD_DIR)/div64.asm.o: $(STDIO_DIR)/div64.asm
+	$(NASM) $(NASMFLAGS) $< -o $@
+
+# C sources (pattern rules)
+$(BUILD_DIR)/kernel.o: $(SRC_DIR)/kernel.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/vga.o: $(SRC_DIR)/vga.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/util.o: $(SRC_DIR)/util.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/idt.o: $(INT_DIR)/idt.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/timer.o: $(SRC_DIR)/timer.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/stdio.o: $(STDIO_DIR)/stdio.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/keyboard.o: $(SRC_DIR)/keyboard.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/input.o: $(INPUT_DIR)/input.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/shell.o: $(SRC_DIR)/shell.c
+	$(CC) $(CFLAGS) -c $< -o $@
+	
+# Link kernel ELF
+$(BUILD_DIR)/kernel.elf: $(OBJECTS) $(LINKER)
+	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)LDFLAGS
+
+# Convert to binary
+$(BIN_DIR)/kernel.bin: $(BUILD_DIR)/kernel.elf
+	$(OBJCOPY) -O binary $< $@
+
+# Build OS image (1.44MB floppy)
+$(BIN_DIR)/os.bin: $(BIN_DIR)/boot.bin $(BIN_DIR)/kernel.bin
+	dd if=/dev/zero of=$@ bs=512 count=2880
+	dd if=$(BIN_DIR)/boot.bin of=$@ bs=512 count=1 conv=notrunc
+	dd if=$(BIN_DIR)/kernel.bin of=$@ bs=512 seek=1 conv=notrunc
+
+clean:
+	rm -rf $(BUILD_DIR) $(BIN_DIR)
+
+# Run with QEMU (optional)
+run: all
+	qemu-system-i386 -fda $(BIN_DIR)/os.bin
+# 	qemu-system-i386 -drive format=raw,file=$(BIN_DIR)/os.bin -d cpu
