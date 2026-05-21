@@ -29,6 +29,7 @@ kernel:
 	$(CC) $(CFLAGS) -c src/kmalloc.c -o kmalloc.o
 	$(CC) $(CFLAGS) -c src/tarfs.c -o tarfs.o
 	$(CC) $(CFLAGS) -c src/task.c -o task.o
+	$(CC) $(CFLAGS) -c src/exec.c -o exec.o
 
 
 
@@ -43,7 +44,7 @@ image:
 	$(LD) $(LDFLAGS) -o kernel \
 	boot.o kernel.o vga.o gdt.o gdts.o util.o \
 	idt.o idts.o switch.o timer.o stdio.o div64.o \
-	keyboard.o input.o shell.o memory.o kmalloc.o tarfs.o task.o
+	keyboard.o input.o shell.o memory.o kmalloc.o tarfs.o task.o exec.o
 
 	mv kernel babson/boot/kernel
 	grub-mkrescue -o kernel.iso babson/

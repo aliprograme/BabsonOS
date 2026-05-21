@@ -2,6 +2,13 @@
 #include "util.h"
 #include "vga.h"
 #include "task.h"
+#include "stdio.h" // Assuming this contains your print/printf functions
+
+// Define our specific syscall IDs
+#define SYS_PRINT 0
+#define SYS_CLEAR 1
+#define SYS_READ  2
+#define SYS_EXIT  3
 
 idt_entry idt[256]; //IDT (256 entries)  → contains interrupt handlers
 idt_ptr idtp; //tells CPU where the IDT is in memory
@@ -150,13 +157,86 @@ const char* exception_messages[] = {
     "Reserved"
 };
 
-void isr_handler(struct InterruptRegisters* regs){
+// Update your signature to return a uint32_t stack pointer
+uint32_t isr_handler(struct InterruptRegisters* regs){
     if (regs->int_no < 32){
+        // If it's a genuine Page Fault (Vector 14), read CR2 safely right here via inline C!
+        if (regs->int_no == 14) {
+            uint32_t faulting_address;
+            __asm__ volatile("mov %%cr2, %0" : "=r"(faulting_address));
+            printf("Page Fault at Virtual Address: 0x%x\n", faulting_address);
+        }
+        
         print(exception_messages[regs->int_no]);
         print("\n");
         print("Exception! System Halted\n");
         for (;;);
     }
+    else if (regs->int_no == 128) {
+        syscall_handler(regs);
+    }
+
+    // Always return the valid stack pointer context back to the assembly macro stub
+    return (uint32_t)regs;
+}
+
+void syscall_handler(struct InterruptRegisters* regs) {
+    uint32_t syscall_id = regs->eax;
+
+    switch (syscall_id) {
+        case SYS_PRINT: {
+            const char* str = (const char*)regs->ebx;
+            printf("%s", str); 
+            break;
+        }
+        case SYS_CLEAR:
+            Reset(); // Calls your VGA screen reset
+            break;
+
+        case SYS_READ: {
+            char* buffer_dest = (char*)regs->ebx;
+            uint32_t max_len = regs->ecx;
+            
+            // Call your internal keyboard string capture loop here
+            // e.g., get_string(buffer_dest, max_len);
+            break;
+        }
+
+        case SYS_EXIT:
+            // Call your scheduler's task destruction process here
+            // e.g., terminate_current_task();
+            printf("[KERNEL]: Task gracefully requested termination via Syscall.\n");
+            for(;;); // Keep locked until scheduler swaps stack away
+            break;
+            
+        default:
+            printf("BabsonOS: Unknown Syscall ID %d\n", syscall_id);
+            break;
+    }
+}
+
+// An inline assembly function users can call to invoke SYS_PRINT
+void sys_print(const char* message) {
+    // Explicitly bind variables directly to x86 architectural registers
+    register uint32_t a __asm__("eax") = SYS_PRINT; // SYS_PRINT is 0
+    register const char* b __asm__("ebx") = message;
+
+    __asm__ volatile (
+        "int $0x80\n\t"
+        :
+        : "r"(a), "r"(b)
+        : "memory" // Tells the compiler memory states are accessed
+    );
+}
+
+void sys_clear() {
+    register uint32_t a __asm__("eax") = SYS_CLEAR;
+    __asm__ volatile ("int $0x80" : : "r"(a));
+}
+
+void sys_exit() {
+    register uint32_t a __asm__("eax") = SYS_EXIT;
+    __asm__ volatile ("int $0x80" : : "r"(a));
 }
 
 void *irq_routines[16] = {

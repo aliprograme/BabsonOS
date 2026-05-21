@@ -86,32 +86,34 @@ IRQ  15,    47
 
 extern isr_handler
 isr_common_stub:
-    pusha
-    mov eax,ds
-    PUSH eax
-    MOV eax, cr2
-    PUSH eax
+    pusha                    ; Pushes edi, esi, ebp, esp, ebx, edx, ecx, eax
+    mov eax, ds
+    push eax                 ; Save DS
 
-    MOV ax, 0x10
-    MOV ds, ax
-    MOV es, ax
-    MOV fs, ax
-    MOV gs, ax
+    mov ax, 0x10             ; Load Kernel Data Segment
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
 
-    PUSH esp
-    CALL isr_handler
+    push esp                 ; Pass pointer to stack frame configuration
+    call isr_handler
+    
+    ; --- THE SYSCALL/MULTITASKING FIX ---
+    ; Just like irq_handler, we make sure we don't drop context 
+    ; when task switching is running concurrently.
+    mov esp, eax              
 
-    ADD esp, 4
-    POP ebx
-    MOV ds, bx
-    MOV es, bx
-    MOV fs, bx
-    MOV gs, bx
+    pop eax                  ; Restore DS
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
 
-    POPA
-    ADD esp, 8
-    STI
-    IRET
+    popa                     ; Restore general purpose registers
+    add esp, 8               ; Clean up error code and int_no
+    sti
+    iret                     ; Return to execution safely
 
 extern irq_handler
 irq_common_stub:

@@ -10,33 +10,40 @@
 #include "memory.h"
 #include "util.h"
 #include "input.h"
-#include "tarfs.h" 
-#include "task.h"  
+#include "tarfs.h"
+#include "task.h"
+#include "exec.h"
 
 // A simple separate task function to run concurrently with your shell
 // Create a global variable we can inspec
 
-void background_worker(void) {
+void background_worker(void)
+{
     volatile uint32_t worker_total_loops = 0;
-    while(1) {
+    while (1)
+    {
         worker_total_loops++; // Constantly spin and increment
-        
+
         // Keep your flashing indicator too
-        if (worker_total_loops % 5000000 == 0) {
-            volatile char* vga = (volatile char*)0xC00B8000;
+        if (worker_total_loops % 5000000 == 0)
+        {
+            volatile char *vga = (volatile char *)0xC00B8000;
             vga[68 * 2] = (vga[68 * 2] == '*') ? ' ' : '*';
             vga[(68 * 2) + 1] = 0x0E;
         }
     }
 }
 
-void background_worker_two(void) {
+void background_worker_two(void)
+{
     volatile uint32_t counter = 0;
-    while(1) {
+    while (1)
+    {
         counter++;
-        if (counter % 7000000 == 0) { // Different speed
+        if (counter % 7000000 == 0)
+        { // Different speed
             // Write an exclamation point next to the star
-            volatile char* vga = (volatile char*)0xC00B8000;
+            volatile char *vga = (volatile char *)0xC00B8000;
             vga[66 * 2] = (vga[66 * 2] == '!') ? ' ' : '!';
             vga[(66 * 2) + 1] = 0x0F; // Bright white
         }
@@ -65,7 +72,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     printf("             # #        # #################### #        #\n");
     printf("                 #######                         #######\n");
     initIdt();
-    update_start_line(); 
+    update_start_line();
     redraw_line();
     initTimer();
     initKeyboard();
@@ -78,7 +85,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     if (bootInfo->mods_count > 0)
     {
         ramdisk_phys_start = *(uint32_t *)(bootInfo->mods_addr);
-        ramdisk_phys_end   = *(uint32_t *)(bootInfo->mods_addr + 4);
+        ramdisk_phys_end = *(uint32_t *)(bootInfo->mods_addr + 4);
         physicalAllocStart = (ramdisk_phys_end + 0xFFF) & ~0xFFF;
     }
     else
@@ -92,9 +99,12 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     kmallocInit(0x100000);
     printf("[HEAP]: Kernel heap initialized with 1 MiB storage.\n");
 
-    if (ramdisk_phys_start != 0) {
+    if (ramdisk_phys_start != 0)
+    {
         initTarfs(ramdisk_phys_start, ramdisk_phys_end);
-    } else {
+    }
+    else
+    {
         printf("[TARFS WARNING]: No multiboot ramdisk module detected!\n");
     }
 
@@ -134,7 +144,14 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     createTask(background_worker);
     createTask(background_worker_two);
 
-    update_start_line(); 
+    run_program("test.bin");
+
+    // Inside your shell or kernel main init loop as a sanity test:
+    printf("Testing regular kernel print...\n");
+    sys_print("Hello from an official Syscall invocation!\n");
+    // sys_clear();
+
+    update_start_line();
     clear_input_buffer();
     redraw_line();
 

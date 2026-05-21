@@ -5,6 +5,10 @@
 struct InterruptRegisters;
 
 void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *));
+void syscall_handler(struct InterruptRegisters* regs);
+void sys_print(const char* message) ;
+void sys_clear();
+void sys_exit();
 
 typedef struct {
     uint16_t base_low;
@@ -22,7 +26,7 @@ typedef struct {
 void initIdt();
 void setIdtGate(uint8_t num, uint32_t base, uint16_t sel, uint8_t flags);
 
-void isr_handler(struct InterruptRegisters* regs);
+uint32_t isr_handler(struct InterruptRegisters* regs);
 
 extern void isr0();
 extern void isr1();
