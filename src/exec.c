@@ -20,21 +20,19 @@ void run_program(const char* filename) {
     uint32_t phys_page = pmmAllocPageFrame();
     
     // We can use 0x40000000 or any clean page-aligned virtual location.
-    // Let's use 0x50000000 to keep it clear of your main kernel code.
-    uint32_t virt_load_address = 0x50000000; 
+    uint32_t virt_load_address = 0x40000000; 
 
-    // Map the page. Since we are running in Ring 0 for now, 
-    // basic write flags are sufficient.
-    memMapPage(virt_load_address, phys_page, PAGE_FLAG_WRITE);
+    // Map the page with USER permissions so Ring 3 can access it
+    memMapPage(virt_load_address, phys_page, PAGE_FLAG_WRITE | PAGE_FLAG_USER);
 
     // 3. Clear the allocated frame to zero out old memory leakage artifacts
     memset((void*)virt_load_address, 0, 4096);
 
     // 4. Copy the raw binary instructions out of TarFS into our new address execution page
     memcpy((void*)virt_load_address, program_bytes, file_size);
-    printf("[LOADER]: Loaded '%s' (%d bytes) into address 0x%x\n", filename, file_size, virt_load_address);
+    printf("[LOADER]: Loaded '%s' (%d bytes) into address 0x%x (USER MODE)\n", filename, file_size, virt_load_address);
 
     // 5. Register the address space entry point directly into your circular scheduler queue
     void (*entry_point)(void) = (void (*)(void))virt_load_address;
-    createTask(entry_point);
+    createUserTask(entry_point);
 }

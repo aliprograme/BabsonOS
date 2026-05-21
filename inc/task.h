@@ -13,6 +13,8 @@ typedef struct {
 typedef struct Task {
     int id;
     uint32_t esp;
+    uint32_t kstack;     // Added: Top of kernel stack for this task
+    int isUser;          // Added: Flag for Ring 3 vs Ring 0
     uint32_t pageDirectory;
     struct Task* next;
 } Task;
@@ -20,6 +22,7 @@ typedef struct Task {
 // Public Multitasking API
 void initScheduler(void);
 void createTask(void (*entry_point)(void));
+void createUserTask(void (*entry_point)(void)); // Added: New API for Ring 3
 uint32_t schedule(uint32_t current_esp);
 
 // Add this line so C files know currentTask is global
