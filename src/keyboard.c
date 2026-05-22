@@ -69,18 +69,16 @@ const uint32_t uppercase[128] = {
     UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN,
     UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN};
 
+volatile bool line_ready = false;
+
 void keyboardHandler(struct InterruptRegisters *regs)
 {
-    uint8_t scancode = inPortB(0x60); // Read the scancode from the keyboard data port (0x60)
+    uint8_t scancode = inPortB(0x60); 
 
-    bool released = scancode & 0x80; // Check if the key is released (if the highest bit is set, it's a key release event)
+    bool released = scancode & 0x80; 
+    uint8_t key = scancode & 0x7F; 
 
-    uint8_t key = scancode & 0x7F; // Get the key code by masking out the highest bit (0x7F = 0111 1111)
-
-    // printf("[raw: %x] ", scancode);
-
-    // ================= EXTENDED =================
-    if (scancode == 0xE0) // Extended key prefix (0xE0 indicates that the next scancode is an extended key)0111 0000
+    if (scancode == 0xE0)
     {
         extended = true;
         return;
@@ -88,44 +86,35 @@ void keyboardHandler(struct InterruptRegisters *regs)
 
     if (extended)
     {
-        if (!released) // Only handle extended key presses, ignore releases for now
+        if (!released)
         {
             switch (key)
             {
-            case 0x4B:
-                move_cursor_left();
-                break;
-            case 0x4D:
-                move_cursor_right();
-                break;
-            case 0x53:
-                delete_char_at();
-                break;
+            case 0x4B: move_cursor_left(); break;
+            case 0x4D: move_cursor_right(); break;
+            case 0x53: delete_char_at(); break;
             }
         }
         extended = false;
         return;
     }
 
-    // ================= SHIFT (FIXED) =================
     if (key == 42)
-    { // LSHIFT
+    {
         capsOn = !released;
         return;
     }
 
-    // ================= IGNORE RELEASE =================
     if (released)
         return;
 
-    // ================= NORMAL KEYS =================
     switch (key)
     {
-    case 58: // caps lock
+    case 58:
         capsLock = !capsLock;
         break;
 
-    case 0x0E: // backspace
+    case 0x0E:
         delete_char_before();
         break;
     case 0x1C: // ENTER
@@ -139,8 +128,8 @@ void keyboardHandler(struct InterruptRegisters *regs)
         start_line = line;
 
         redraw_line();
+        line_ready = true;
         break;
-        
     }
 
     default:

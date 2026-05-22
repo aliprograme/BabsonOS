@@ -13,6 +13,12 @@ void syncPageDirs();
 void memMapPage(uint32_t virutalAddr, uint32_t physAddr, uint32_t flags);
 void memSetupCleanPaging(void);
 void pmmFreePageFrame(uint32_t phys) ;
+uint32_t memGetPageDirPhys(uint32_t* dir);
+uint32_t* memCreatePageDir();
+void memMapPageInDir(uint32_t* pageDir,
+                     uint32_t virtualAddr,
+                     uint32_t physAddr,
+                     uint32_t flags);
 
 #define KERNEL_START 0xC0000000
 #define KERNEL_MALLOC 0xD0000000

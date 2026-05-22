@@ -21,8 +21,12 @@ typedef struct Task {
 
 // Public Multitasking API
 void initScheduler(void);
-void createTask(void (*entry_point)(void));
+void* createTask(void (*entry_point)(void));
 void createUserTask(void (*entry_point)(void)); // Added: New API for Ring 3
+void createUserTaskWithPageDir(
+    void (*entry)(void),
+    uint32_t* pageDir,
+    uint32_t user_stack);
 uint32_t schedule(uint32_t current_esp);
 
 // Add this line so C files know currentTask is global

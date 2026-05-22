@@ -285,8 +285,9 @@ void kfree(void* ptr) {
     // Detect double-free: if already marked free, something is very wrong.
     // In a production kernel this should trigger a panic with a backtrace.
     if (!block->used) {
-        // panic("Double free detected at 0x%x", block);
-        return;
+        printf("Double free detected at 0x%x", block);
+        __asm__ __volatile__("hlt");
+        // return;
     }
 
     // Mark the block as free so future kmalloc() scans can reuse it.
@@ -392,15 +393,15 @@ void kmalloc_debug_dump(void) {
     uint32_t totalUsed = 0;
     uint32_t totalFree = 0;
 
-    printf("Index | Status | Start Addr | Total Block Size (Inc. Header)\n");
-    printf("------|--------|------------|-------------------------------\n");
+    printf("Index  |  Status  |  Start Addr  |  Total Block Size (Inc. Header)\n");
+    printf("-------|----------|--------------|-------------------------------\n");
 
     // Iterate the entire address-ordered list.
     while (current != NULL) {
         validateBlock(current, "debug_dump");
 
         // Accumulate statistics and print block summary
-        printf(" [%d]  | %s   | 0x%x | %d bytes\n", 
+        printf(" [%d]   |  %s    |  0x%x  |  %d bytes\n", 
                blockIndex, 
                current->used ? "USED" : "FREE", 
                (uint32_t)current, 
@@ -555,22 +556,23 @@ static void validateBlock(KmallocBlock* block, const char* context) {
     // Check the magic sentinel. If this doesn't match, a buffer overflow
     // or use-after-free has corrupted the heap metadata.
     if (block->magic != KMALLOC_MAGIC) {
-        // In a production kernel, trigger a fatal panic here:
-        // panic("Heap corruption in %s at block 0x%x", context, block);
-        // asm volatile("cli; hlt");
+        printf("Heap corruption in %s at block 0x%x", context, block);
+        __asm__ __volatile__("hlt");
     }
 
     // A block smaller than its own header is mathematically impossible
     // and indicates severe memory corruption.
     if (block->size < sizeof(KmallocBlock)) {
-        // panic("Invalid block size in %s", context);
+        printf("Invalid block size in %s", context);
+        __asm__ __volatile__("hlt");
     }
 
     // Ensure the block address falls within the committed heap range.
     // This catches stray stack pointers or garbage addresses passed to kfree.
     uint32_t addr = (uint32_t)block;
     if (addr < heapStart || addr >= heapStart + heapSize) {
-        // panic("Block out of heap bounds in %s", context);
+        printf("Block out of heap bounds in %s", context);
+        __asm__ __volatile__("hlt");
     }
 }
 
@@ -579,16 +581,19 @@ void changeHeapSize(uint32_t newSize)
     // Ensure boundaries are strictly page-aligned
     newSize = ALIGN_UP(newSize, 0x1000);
     
-    uint32_t oldPages = heapSize / 0x1000;
-    uint32_t newPages = newSize / 0x1000;
+    uint32_t oldPages = heapSize / 0x1000; // Current number of committed pages 0 / 4096 = 0 meaning we have no pages committed yet
+
+    uint32_t newPages = newSize / 0x1000; // Desired number of pages after expansion 64kb / 4096 = 16 pages are avaliable for allocation after expansion
 
     if (newPages > oldPages) {
         // --- PATH A: GROWING THE HEAP ---
         for (uint32_t i = oldPages; i < newPages; i++)
         {
-            uint32_t phys = pmmAllocPageFrame();
-            uint32_t virt = heapStart + (i * 0x1000);
-            memMapPage(virt, phys, PAGE_FLAG_WRITE);
+            uint32_t phys = pmmAllocPageFrame(); // Get a new physical page frame from the PMM bitmap this give us the physical address of the new page frame we want to map into the heap
+
+            uint32_t virt = heapStart + (i * 0x1000); // Calculate the virtual address for the new page frame based on the heap start and the page index if i=0 then the virtual address will just be the heap start if i=1 then the virtual address will be heap start + 4096 and so on
+
+            memMapPage(virt, phys, PAGE_FLAG_WRITE); // Map the new physical page frame into the kernel page tables at the calculated virtual address with write permissions this updates the page tables so that accesses to 'virt' will now be translated to 'phys' and allows writing to that memory
         }
     } 
     else if (newPages < oldPages) {

@@ -9,6 +9,18 @@
 #define SYS_CLEAR 1
 #define SYS_READ  2
 #define SYS_EXIT  3
+#define SYS_LS    4
+#define SYS_CAT   5
+
+extern volatile bool line_ready;
+extern uint16_t line;
+extern int start_line;
+extern void redraw_line();
+extern void clear_input_buffer();
+extern void process_command(char *cmd);
+extern char* get_input_buffer();
+extern char* tarfs_cat(const char* filename, uint32_t* out_size);
+extern void tarfs_list_files(void);
 
 idt_entry idt[256]; //IDT (256 entries)  → contains interrupt handlers
 idt_ptr idtp; //tells CPU where the IDT is in memory
@@ -191,14 +203,37 @@ void syscall_handler(struct InterruptRegisters* regs) {
         }
         case SYS_CLEAR:
             Reset(); // Calls your VGA screen reset
+            clear_input_buffer();
+
+            // IMPORTANT: Record the new line position after the command output
+            // so the next redraw_line knows where to start drawing the prompt.
+            start_line = line;
+
+            redraw_line();
             break;
 
         case SYS_READ: {
             char* buffer_dest = (char*)regs->ebx;
             uint32_t max_len = regs->ecx;
             
-            // Call your internal keyboard string capture loop here
-            // e.g., get_string(buffer_dest, max_len);
+            // Wait for a line to be ready
+            while (!line_ready) {
+                __asm__ volatile("sti; hlt; cli");
+            }
+
+            char* kernel_buffer = get_input_buffer();
+            uint32_t i = 0;
+            while (kernel_buffer[i] != '\0' && i < max_len - 1) {
+                buffer_dest[i] = kernel_buffer[i];
+                i++;
+            }
+            buffer_dest[i] = '\0';
+
+            clear_input_buffer();
+            line_ready = false;
+            
+            start_line = line;
+            redraw_line();
             break;
         }
 
@@ -208,6 +243,34 @@ void syscall_handler(struct InterruptRegisters* regs) {
             printf("[KERNEL]: Task gracefully requested termination via Syscall.\n");
             for(;;); // Keep locked until scheduler swaps stack away
             break;
+
+        case SYS_LS:
+            printf("Contents of Initial Ramdisk:\n");
+            tarfs_list_files();
+
+            clear_input_buffer();
+
+            // IMPORTANT: Record the new line position after the command output
+            // so the next redraw_line knows where to start drawing the prompt.
+            start_line = line;
+
+            redraw_line();
+            break;
+
+        case SYS_CAT: {
+            const char* filename = (const char*)regs->ebx;
+            uint32_t size = 0;
+            char* data = tarfs_cat(filename, &size);
+            if (data) {
+                for (uint32_t i = 0; i < size; i++) {
+                    putc(data[i]);
+                }
+                printf("\n");
+            } else {
+                printf("File not found: %s\n", filename);
+            }
+            break;
+        }
             
         default:
             printf("BabsonOS: Unknown Syscall ID %d\n", syscall_id);

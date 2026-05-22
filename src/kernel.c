@@ -141,15 +141,16 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     initScheduler();
 
     // Create a background parallel task thread (stays in Ring 0)
-    createTask(background_worker);
-    createTask(background_worker_two);
+    // void* task1add = createTask(background_worker);
+    // void* task2add = createTask(background_worker_two);
 
-    printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'init'...\n");
-    run_program("init"); // This now calls createUserTask!
+    printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'shell'...\n");
+    run_program("init"); 
+    // run_program("shell.bin"); 
 
     // Inside your shell or kernel main init loop as a sanity test:
-    printf("Testing regular kernel print...\n");
-    sys_print("Hello from an official Syscall invocation!\n");
+    // printf("Testing regular kernel print...\n");
+    // sys_print("Hello from an official Syscall invocation!\n");
     // sys_clear();
 
     update_start_line();

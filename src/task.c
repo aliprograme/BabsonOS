@@ -30,8 +30,9 @@ void initScheduler(void) {
     printf("[SCHEDULER]: Multitasking engine initialized.\n");
 }
 
-void createTask(void (*entry_point)(void)) {
-    Task* newTask = (Task*)kmalloc(sizeof(Task));
+void* createTask(void (*entry_point)(void)) {
+    void* kmallocAdd = kmalloc(sizeof(Task));
+    Task* newTask = (Task*)kmallocAdd;
     newTask->id = nextTaskId++;
     newTask->pageDirectory = 0;
     newTask->isUser = 0;
@@ -71,6 +72,56 @@ void createTask(void (*entry_point)(void)) {
     taskListHead->next = newTask;
     
     printf("[SCHEDULER]: Registered Kernel Task %d running at address 0x%x\n", newTask->id, (uint32_t)entry_point);
+    printf("[SCHEDULER]: Task %d Heap Block Address = %p \n", newTask->id,kmallocAdd);
+    return kmallocAdd;
+}
+
+void createUserTaskWithPageDir(
+    void (*entry)(void),
+    uint32_t* pageDir,
+    uint32_t user_stack)
+{
+    Task* newTask = (Task*)kmalloc(sizeof(Task));
+
+    newTask->id = nextTaskId++;
+    newTask->pageDirectory = (uint32_t)pageDir;
+    newTask->isUser = 1;
+
+    // kernel stack (unchanged)
+    uint32_t kstack = (uint32_t)kmalloc(4096);
+    newTask->kstack = kstack + 4096;
+
+    uint32_t* stack = (uint32_t*)newTask->kstack;
+
+    *(--stack) = 0x23;                // SS
+    *(--stack) = user_stack;          // ESP
+    *(--stack) = 0x202;               // EFLAGS
+    *(--stack) = 0x1B;               // CS
+    *(--stack) = (uint32_t)entry;    // EIP
+
+    newTask->esp = (uint32_t)stack;
+
+    // add to scheduler
+    newTask->next = taskListHead->next;
+    taskListHead->next = newTask;
+}
+
+// Return the new stack pointer to the assembly stub
+uint32_t schedule(uint32_t current_esp) {
+    if (currentTask == NULL) {
+        return current_esp;
+    }
+
+    currentTask->esp = current_esp;
+    currentTask = currentTask->next;
+
+    memChangePageDir((uint32_t*)currentTask->pageDirectory);
+
+    // Update the TSS esp0 so that if this task is Ring 3, 
+    // any subsequent interrupts land on its private kernel stack.
+    tss_entry.esp0 = currentTask->kstack;
+
+    return currentTask->esp;
 }
 
 void createUserTask(void (*entry_point)(void)) {
@@ -125,20 +176,4 @@ void createUserTask(void (*entry_point)(void)) {
 
     printf("[SCHEDULER]: Registered User Task %d running at address 0x%x (Stack: 0x%x)\n\n", 
            newTask->id, (uint32_t)entry_point, (uint32_t)ustack);
-}
-
-// Return the new stack pointer to the assembly stub
-uint32_t schedule(uint32_t current_esp) {
-    if (currentTask == NULL) {
-        return current_esp;
-    }
-
-    currentTask->esp = current_esp;
-    currentTask = currentTask->next;
-
-    // Update the TSS esp0 so that if this task is Ring 3, 
-    // any subsequent interrupts land on its private kernel stack.
-    tss_entry.esp0 = currentTask->kstack;
-
-    return currentTask->esp;
 }
