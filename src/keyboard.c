@@ -119,15 +119,15 @@ void keyboardHandler(struct InterruptRegisters *regs)
         break;
     case 0x1C: // ENTER
     {
-        char *cmd = get_input_buffer();
-        process_command(cmd);
-        clear_input_buffer();
+        // char *cmd = get_input_buffer();
+        // process_command(cmd);
+        // clear_input_buffer();
 
-        // IMPORTANT: Record the new line position after the command output
-        // so the next redraw_line knows where to start drawing the prompt.
-        start_line = line;
+        // // IMPORTANT: Record the new line position after the command output
+        // // so the next redraw_line knows where to start drawing the prompt.
+        // start_line = line;
 
-        redraw_line();
+        // redraw_line();
         line_ready = true;
         break;
     }

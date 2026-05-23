@@ -120,62 +120,67 @@ void pmmFreePageFrame(uint32_t phys) {
     }
 }
 
-void memMapPage(uint32_t virutalAddr, uint32_t physAddr, uint32_t flags){
-    uint32_t pdIndex = virutalAddr >> 22;
-    uint32_t ptIndex = (virutalAddr >> 12) & 0x3FF;
+// Internal core mapping function. 
+// Maps a virtual address to a physical address in the CURRENTLY ACTIVE page directory.
+void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags){
+    uint32_t pdIndex = virtualAddr >> 22;
+    uint32_t ptIndex = (virtualAddr >> 12) & 0x3FF;
     
+    // We use the Recursive Mapping addresses which only work for the ACTIVE directory
     uint32_t* pageDir = REC_PAGEDIR;
     uint32_t* pt = REC_PAGETABLE(pdIndex);
 
     if (!(pageDir[pdIndex] & PAGE_FLAG_PRESENT)){
         uint32_t ptPAddr = pmmAllocPageFrame();
-        pageDir[pdIndex] = ptPAddr | PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE | PAGE_FLAG_OWNER | flags;
-        invalidate(virutalAddr);
+        
+        // PDE needs USER flag if any page in it is USER.
+        pageDir[pdIndex] = ptPAddr | PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE | (flags & PAGE_FLAG_USER);
+        
+        // Invalidate the TLB for the page table's virtual address before zeroing it
+        invalidate((uint32_t)pt);
 
         for (uint32_t i = 0; i < 1024; i++){
             pt[i] = 0;
+        }
+
+        // If we just mapped a kernel page table, update the master kernel_pagedir and sync others
+        if (pdIndex >= 768 && pdIndex < 1023) {
+            kernel_pagedir[pdIndex] = pageDir[pdIndex];
+            syncPageDirs();
+        }
+    } else {
+        // Ensure the USER flag is set on the directory entry if requested
+        if (flags & PAGE_FLAG_USER) {
+            pageDir[pdIndex] |= PAGE_FLAG_USER;
         }
     }
 
     pt[ptIndex] = physAddr | PAGE_FLAG_PRESENT | flags;
     mem_num_vpages++;
-    invalidate(virutalAddr);
+    invalidate(virtualAddr);
 }
 
+// Public API for mapping memory in ANY page directory.
 void memMapPageInDir(uint32_t* pageDir,
                      uint32_t virtualAddr,
                      uint32_t physAddr,
                      uint32_t flags)
 {
-    uint32_t pdIndex = virtualAddr >> 22;
-    uint32_t ptIndex = (virtualAddr >> 12) & 0x3FF;
-
-    uint32_t* pt;
-
-    // if page table not present
-    if (!(pageDir[pdIndex] & PAGE_FLAG_PRESENT)) {
-
-        uint32_t newPTPhys = pmmAllocPageFrame();
-
-        pageDir[pdIndex] =
-            newPTPhys |
-            PAGE_FLAG_PRESENT |
-            PAGE_FLAG_WRITE |
-            PAGE_FLAG_USER;
-
-        pt = (uint32_t*)(REC_PAGETABLE(pdIndex));
-
-        memset(pt, 0, 4096);
-    } else {
-        pt = (uint32_t*)(REC_PAGETABLE(pdIndex));
+    uint32_t* currentDir = memGetCurrentPageDir();
+    
+    // If the target directory is already active, we can skip the expensive CR3 reload
+    if (currentDir == pageDir) {
+        memMapPage(virtualAddr, physAddr, flags);
+        return;
     }
 
-    pt[ptIndex] =
-        physAddr |
-        PAGE_FLAG_PRESENT |
-        flags;
+    // Otherwise, swap to the target directory temporarily
+    memChangePageDir(pageDir);
+    
+    memMapPage(virtualAddr, physAddr, flags);
 
-    invalidate(virtualAddr);
+    // Swap back to the original directory
+    memChangePageDir(currentDir);
 }
 
 uint32_t* memCreatePageDir() {
@@ -196,10 +201,10 @@ uint32_t* memCreatePageDir() {
 
     uint32_t* dir = pageDirs[idx];
 
-    // 2. Clear entire page directory (user space starts empty)
+    // 2. Clear entire page directory (especially user space)
     memset(dir, 0, 4096);
 
-    // 3. Copy kernel space (768–1022)
+    // 3. Copy kernel space (768–1022) from the master kernel page directory
     for (int i = 768; i < 1023; i++) {
         dir[i] = kernel_pagedir[i];
     }
@@ -212,13 +217,39 @@ uint32_t* memCreatePageDir() {
         PAGE_FLAG_PRESENT |
         PAGE_FLAG_WRITE;
 
-    // 5. Ensure user space is NOT accidentally kernel-accessible
-    for (int i = 0; i < 768; i++) {
-        dir[i] = 0;
-    }
-
     // 6. Return virtual address of page directory
     return dir;
+}
+
+void memFreePageDir(uint32_t* dir) {
+    int idx = -1;
+    for (int i = 0; i < NUM_PAGES_DIRS; i++) {
+        if (pageDirs[i] == dir) {
+            idx = i;
+            break;
+        }
+    }
+
+    if (idx == -1) return;
+
+    uint32_t* oldDir = memGetCurrentPageDir();
+    if (oldDir != dir) memChangePageDir(dir);
+
+    for (int i = 0; i < 768; i++) {
+        uint32_t pde = dir[i];
+        if (pde & PAGE_FLAG_PRESENT) {
+            uint32_t* pt = (uint32_t*)REC_PAGETABLE(i);
+            for (int j = 0; j < 1024; j++) {
+                if (pt[j] & PAGE_FLAG_PRESENT) {
+                    pmmFreePageFrame(pt[j] & ~0xFFF);
+                }
+            }
+            pmmFreePageFrame(pde & ~0xFFF);
+        }
+    }
+
+    pageDirUsed[idx] = 0;
+    if (oldDir != dir) memChangePageDir(oldDir);
 }
 
 void memSetupCleanPaging(void) {
@@ -255,6 +286,8 @@ void memSetupCleanPaging(void) {
     kernel_pagedir[1023] = kpd_phys | PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE; // Map the kernel page directory into its own last entry with present and writable flags to enable recursive mapping
 
     // Load the immaculate new 4 KiB structures straight into the CPU
+    uint32_t kpd_phys_val = ((uint32_t)kernel_pagedir) - KERNEL_START;
+    printf("[MEMORY]: Master Kernel Page Directory (CR3) at: 0x%x\n", kpd_phys_val);
     memChangePageDir(kernel_pagedir);
 
     // Disable PSE inside CR4 control register safely
@@ -267,8 +300,6 @@ void memSetupCleanPaging(void) {
     kernel_pagedir[0] = 0;
     invalidate(0);
 }
-
-
 
 void initMemory(uint32_t memHigh, uint32_t physicalAllocStart) {
     mem_num_vpages = 0;
@@ -285,4 +316,12 @@ void initMemory(uint32_t memHigh, uint32_t physicalAllocStart) {
 
 void invalidate(uint32_t vaddr){
     asm volatile("invlpg %0" :: "m"(*(char*)vaddr)); // Use the INVLPG instruction to invalidate the TLB entry for the given virtual address. This ensures that any changes we make to page tables or page directory entries take effect immediately, as the CPU will be forced to re-read the page tables from memory the next time it accesses that virtual address. The "m"(*(char*)vaddr) syntax tells the compiler that we are using the memory operand at the specified virtual address, which is required for the INVLPG instruction to work correctly.
+}
+
+uint32_t pmmGetFreeFrames() {
+    return pageFrameMax - totalAlloc;
+}
+
+uint32_t pmmGetTotalFrames() {
+    return pageFrameMax;
 }

@@ -15,6 +15,7 @@ typedef struct Task {
     uint32_t esp;
     uint32_t kstack;     // Added: Top of kernel stack for this task
     int isUser;          // Added: Flag for Ring 3 vs Ring 0
+    uint32_t state;      // Added: Task state (e.g., RUNNING, DEAD)
     uint32_t pageDirectory;
     struct Task* next;
 } Task;
@@ -22,15 +23,18 @@ typedef struct Task {
 // Public Multitasking API
 void initScheduler(void);
 void* createTask(void (*entry_point)(void));
-void createUserTask(void (*entry_point)(void)); // Added: New API for Ring 3
-void createUserTaskWithPageDir(
+void* createUserTaskWithPageDir(
     void (*entry)(void),
     uint32_t* pageDir,
     uint32_t user_stack);
+void listProcesses(void);
+int killTask(int pid);
 uint32_t schedule(uint32_t current_esp);
+int sys_find_pid(int pid);
 
 // Add this line so C files know currentTask is global
-extern Task* volatile currentTask;
+extern Task *volatile currentTask;
+extern Task *volatile taskListHead;
 
 // ADD THIS LINE: Tells the compiler this function exists in assembly
 extern void switch_context(void); 

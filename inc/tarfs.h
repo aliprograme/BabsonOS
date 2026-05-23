@@ -22,7 +22,7 @@ typedef struct {
     char devmajor[8];   // Device major number
     char devminor[8];   // Device minor number
     char prefix[155];   // Prefix for long filenames
-    char padding[12];   // Pad out to exactly 512 bytes
+    char padding[12];   // Pad out to exactly 512 bytes.
 } __attribute__((packed)) TarHeader;
 
 // Public Driver Functions

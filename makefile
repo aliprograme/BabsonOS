@@ -30,6 +30,7 @@ kernel:
 	$(CC) $(CFLAGS) -c src/tarfs.c -o tarfs.o
 	$(CC) $(CFLAGS) -c src/task.c -o task.o
 	$(CC) $(CFLAGS) -c src/exec.c -o exec.o
+	$(CC) $(CFLAGS) -c src/rtc.c -o rtc.o
 
 
 
@@ -37,14 +38,13 @@ boot:
 	nasm -f elf32 src/boot.asm -o boot.o
 	nasm -f elf32 src/gdt/gdt.asm -o gdts.o
 	nasm -f elf32 src/interrupts/idt.asm -o idts.o
-	nasm -f elf32 src/interrupts/switch.asm -o switch.o
 	nasm -f elf32 src/stdlib/div64.asm -o div64.o
 
 image:
 	$(LD) $(LDFLAGS) -o kernel \
 	boot.o kernel.o vga.o gdt.o gdts.o util.o \
-	idt.o idts.o switch.o timer.o stdio.o div64.o \
-	keyboard.o input.o shell.o memory.o kmalloc.o tarfs.o task.o exec.o
+	idt.o idts.o timer.o stdio.o div64.o \
+	keyboard.o input.o shell.o memory.o kmalloc.o tarfs.o task.o exec.o rtc.o 
 
 	mv kernel babson/boot/kernel
 	grub-mkrescue -o kernel.iso babson/

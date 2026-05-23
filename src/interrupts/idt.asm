@@ -84,9 +84,10 @@ IRQ  13,    45
 IRQ  14,    46
 IRQ  15,    47
 
+
 extern isr_handler
 isr_common_stub:
-    pusha                    ; Pushes edi, esi, ebp, esp, ebx, edx, ecx, eax
+    pusha                    ; Pushes edi, esi, ebp, esp, ebx, edx, ecx, eax.
     mov eax, ds
     push eax                 ; Save DS
 

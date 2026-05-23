@@ -285,7 +285,7 @@ void kfree(void* ptr) {
     // Detect double-free: if already marked free, something is very wrong.
     // In a production kernel this should trigger a panic with a backtrace.
     if (!block->used) {
-        printf("Double free detected at 0x%x", block);
+        printf("Double free detected at 0x%x \n", block);
         __asm__ __volatile__("hlt");
         // return;
     }
@@ -556,14 +556,14 @@ static void validateBlock(KmallocBlock* block, const char* context) {
     // Check the magic sentinel. If this doesn't match, a buffer overflow
     // or use-after-free has corrupted the heap metadata.
     if (block->magic != KMALLOC_MAGIC) {
-        printf("Heap corruption in %s at block 0x%x", context, block);
+        printf("Heap corruption in %s at block 0x%x \n", context, block);
         __asm__ __volatile__("hlt");
     }
 
     // A block smaller than its own header is mathematically impossible
     // and indicates severe memory corruption.
     if (block->size < sizeof(KmallocBlock)) {
-        printf("Invalid block size in %s", context);
+        printf("Invalid block size in %s \n", context);
         __asm__ __volatile__("hlt");
     }
 
@@ -571,7 +571,7 @@ static void validateBlock(KmallocBlock* block, const char* context) {
     // This catches stray stack pointers or garbage addresses passed to kfree.
     uint32_t addr = (uint32_t)block;
     if (addr < heapStart || addr >= heapStart + heapSize) {
-        printf("Block out of heap bounds in %s", context);
+        printf("Block out of heap bounds in %s \n", context);
         __asm__ __volatile__("hlt");
     }
 }

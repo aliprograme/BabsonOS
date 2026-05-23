@@ -15,10 +15,14 @@ void memSetupCleanPaging(void);
 void pmmFreePageFrame(uint32_t phys) ;
 uint32_t memGetPageDirPhys(uint32_t* dir);
 uint32_t* memCreatePageDir();
+void memFreePageDir(uint32_t* dir);
 void memMapPageInDir(uint32_t* pageDir,
                      uint32_t virtualAddr,
                      uint32_t physAddr,
                      uint32_t flags);
+
+uint32_t pmmGetFreeFrames();
+uint32_t pmmGetTotalFrames();
 
 #define KERNEL_START 0xC0000000
 #define KERNEL_MALLOC 0xD0000000

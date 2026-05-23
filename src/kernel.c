@@ -13,9 +13,12 @@
 #include "tarfs.h"
 #include "task.h"
 #include "exec.h"
+#include "rtc.h"
 
 // A simple separate task function to run concurrently with your shell
 // Create a global variable we can inspec
+
+RTC_Time time;
 
 void background_worker(void)
 {
@@ -94,6 +97,19 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
         physicalAllocStart = ((uint32_t)&_kernel_end - 0xC0000000 + 0xFFF) & ~0xFFF;
     }
 
+    rtcRead(&time);
+
+    printf(
+        "Time: %d:%d:%d\n",
+        time.hour +1, // Adjust for timezone (UTC+1 for Babson)
+        time.minute,
+        time.second
+    );
+
+    clock_seconds = time.second;
+    clock_minutes = time.minute;
+    clock_hours   = time.hour + 1; // Adjust for timezone (UTC+1 for Babson)
+
     initMemory(mem_upper_bytes, physicalAllocStart);
 
     kmallocInit(0x100000);
@@ -144,14 +160,9 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     // void* task1add = createTask(background_worker);
     // void* task2add = createTask(background_worker_two);
 
-    printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'shell'...\n");
+    printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'init'...\n");
     run_program("init"); 
-    // run_program("shell.bin"); 
-
-    // Inside your shell or kernel main init loop as a sanity test:
-    // printf("Testing regular kernel print...\n");
-    // sys_print("Hello from an official Syscall invocation!\n");
-    // sys_clear();
+    
 
     update_start_line();
     clear_input_buffer();
