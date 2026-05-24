@@ -45,17 +45,28 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         char *buffer_dest = (char *)regs->ebx;
         uint32_t max_len = regs->ecx;
-        while (!line_ready) { __asm__ volatile("sti; hlt; cli"); }
+
+        while (!line_ready)
+        {
+            __asm__ volatile("sti; hlt; cli");
+        }
+
         char *kernel_buffer = get_input_buffer();
+
         uint32_t i = 0;
-        while (kernel_buffer[i] != '\0' && i < max_len - 1) {
+
+        while (i < max_len - 1 && kernel_buffer[i] != '\0')
+        {
             buffer_dest[i] = kernel_buffer[i];
             i++;
         }
-        buffer_dest[i] = '\0';
+
+        buffer_dest[i] = '\0'; // 🔥 GUARANTEE NULL TERMINATION
+
         clear_input_buffer();
         line_ready = false;
         start_line = line;
+
         redraw_line();
         break;
     }
@@ -69,28 +80,37 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         const char *path = (const char *)regs->ebx;
         fs_node_t *dir = fs_root;
-        
-        if (path && path[0] != '\0') {
+
+        if (path && path[0] != '\0')
+        {
             dir = vfs_lookup(path);
         }
 
-        if (!dir || !(dir->flags & VFS_DIRECTORY)) {
+        if (!dir || !(dir->flags & VFS_DIRECTORY))
+        {
             printf("[VFS]: Directory not found: %s\n", path ? path : "/");
-        } else {
+        }
+        else
+        {
             printf("Contents of %s:\n", path ? path : "/");
-            for (int i = 0; ; i++) {
+            for (int i = 0;; i++)
+            {
                 struct dirent *de = readdir_fs(dir, i);
-                if (!de) break;
-                
+                if (!de)
+                    break;
+
                 fs_node_t *node = finddir_fs(dir, de->name);
-                if (node) {
-                    printf(" [%s] %s (size: %d)\n", 
-                        (node->flags & VFS_DIRECTORY) ? "DIR " : "FILE", 
-                        de->name, node->length);
-                    // Since finddir_fs for tarfs/dev returns kmalloc'd nodes, 
+                if (node)
+                {
+                    printf(" [%s] %s (size: %d)\n",
+                           (node->flags & VFS_DIRECTORY) ? "DIR " : "FILE",
+                           de->name, node->length);
+                    // Since finddir_fs for tarfs/dev returns kmalloc'd nodes,
                     // we must close them to avoid leaks.
                     close_fs(node);
-                } else {
+                }
+                else
+                {
                     // Just print the name from dirent if node lookup fails
                     printf(" [????] %s\n", de->name);
                 }
@@ -108,7 +128,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         char *data = tarfs_cat(filename, &size);
         if (data)
         {
-            for (uint32_t i = 0; i < size; i++) putc(data[i]);
+            for (uint32_t i = 0; i < size; i++)
+                putc(data[i]);
             printf("\n");
             clear_input_buffer();
             start_line = line;
@@ -152,7 +173,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         const char *pid_str = (const char *)regs->ebx;
         int pid = atoi(pid_str);
-        if (pid == currentTask->id) {
+        if (pid == currentTask->id)
+        {
             printf("[KERNEL]: Task %d is killing itself.\n", pid);
             killTask(pid);
             return schedule(0);

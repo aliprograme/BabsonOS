@@ -1,5 +1,4 @@
 #!/bin/bash
-
 set -e
 
 USER_CC=i686-elf-gcc
@@ -9,29 +8,43 @@ NASM=nasm
 CFLAGS="-ffreestanding -nostdlib -Wall -Wextra -O0 -I./user/include -m32"
 
 mkdir -p user/build
-mkdir -p initrd/bin
+mkdir -p initrd
 
 echo "[USER] Building CRT..."
-
 $NASM -f elf32 user/crt/crt0.asm -o user/build/crt0.o
 
 echo "[USER] Building libc..."
-
 $NASM -f elf32 user/libc/syscall.asm -o user/build/syscall.o
-
 $USER_CC $CFLAGS -c user/libc/stdio.c -o user/build/stdio.o
+echo "[USER] Building string library..."
+$USER_CC $CFLAGS -c user/libc/string.c -o user/build/string.o
 
-echo "[USER] Building hello program..."
 
-$USER_CC $CFLAGS -c user/programs/hello/hello.c -o user/build/hello.o
+# ---------------- INIT ----------------
+echo "[USER] Building INIT..."
+$USER_CC $CFLAGS -c user/programs/init.c -o user/build/init.o
 
-echo "[USER] Linking hello.bin..."
-
+echo "[USER] Linking INIT..."
 $USER_LD -T user/linker.ld \
-    -o initrd/hello \
+    -o initrd/init \
     user/build/crt0.o \
     user/build/syscall.o \
     user/build/stdio.o \
-    user/build/hello.o
+    user/build/init.o \
+    user/build/string.o 
+
+# ---------------- SHELL ----------------
+echo "[USER] Building SHELL..."
+$USER_CC $CFLAGS -c user/programs/shell.c -o user/build/shell.o
+
+echo "[USER] Linking SHELL..."
+$USER_LD -T user/linker.ld \
+    -o initrd/shell \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/shell.o \
+    user/build/string.o 
+
 
 echo "[USER] Done."
