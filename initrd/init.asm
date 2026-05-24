@@ -53,7 +53,7 @@ _start:
     jmp .restart_shell
 
 init_msg db "[INIT]: BabsonOS PID 1 (systemd-style) started successfully", 0x0A, 0
-shell_name db "/tarfs/shell.bin", 0
+shell_name db "/tarfs/shell", 0
 shell_start_msg db "[INIT]: Shell started", 0x0A, 0
 shell_died_msg db "[INIT]: Shell exited, restarting...", 0x0A, 0
 shell_pid dd 0

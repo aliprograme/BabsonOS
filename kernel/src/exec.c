@@ -58,6 +58,7 @@ int run_program(const char* filename) {
         user_page_dir,
         stack_virt + 4096
     );
+    
 
     vfs_close(fd);
 

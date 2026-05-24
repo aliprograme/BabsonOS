@@ -7,6 +7,11 @@
 static uint32_t tarfs_virtual_start = 0xE0000000;
 static uint32_t tarfs_size = 0;
 
+static uint32_t tar_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer);
+static void tar_close(fs_node_t *node);
+static struct dirent *tar_readdir(fs_node_t *node, uint32_t index);
+static fs_node_t *tar_finddir(fs_node_t *node, char *name);
+
 // Helper: Convert ASCII Octal string to a normal integer
 static uint32_t octal_to_int(const char *str, int size)
 {
@@ -225,6 +230,31 @@ char *tarfs_cat(const char *filename, uint32_t *out_size)
 
 static fs_node_t *tar_root;
 static struct dirent dirent_struct;
+
+fs_node_t *init_tarfs_vfs(void)
+{
+    if (!tar_root)
+    {
+        tar_root = (fs_node_t *)kmalloc(sizeof(fs_node_t));
+        memset(tar_root, 0, sizeof(fs_node_t));
+
+        strcpy(tar_root->name, "tarfs");
+        tar_root->mask = tar_root->uid = tar_root->gid = 0;
+        tar_root->length = 0;
+
+        tar_root->flags = VFS_DIRECTORY;
+
+        tar_root->read = NULL;
+        tar_root->write = NULL;
+        tar_root->open = NULL;
+        tar_root->close = tar_close;
+
+        tar_root->readdir = tar_readdir;
+        tar_root->finddir = tar_finddir;
+    }
+
+    return tar_root;
+}
 
 static uint32_t tar_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)
 {

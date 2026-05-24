@@ -2,6 +2,7 @@
 #include "util.h"
 #include "vga.h"
 #include "stdio.h"
+#include "vfs.h"
 
 static fs_node_t *dev_root;
 static fs_node_t *vga_node;
@@ -49,11 +50,11 @@ void init_dev_vfs(void) {
 }
 
 // We need a function to create a proper root directory
-fs_node_t *init_root_vfs(void) {
-    fs_node_t *root = (fs_node_t*)kmalloc(sizeof(fs_node_t));
-    memset(root, 0, sizeof(fs_node_t));
-    strcpy(root->name, "/");
-    root->flags = VFS_DIRECTORY;
-    // We will need a way to "mount" things here.
-    return root;
-}
+// fs_node_t *init_root_vfs(void) {
+//     fs_node_t *root = (fs_node_t*)kmalloc(sizeof(fs_node_t));
+//     memset(root, 0, sizeof(fs_node_t));
+//     strcpy(root->name, "/");
+//     root->flags = VFS_DIRECTORY;
+//     // We will need a way to "mount" things here.
+//     return root;
+// }
