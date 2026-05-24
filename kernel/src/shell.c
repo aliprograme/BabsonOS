@@ -7,19 +7,6 @@
 
 #define MAX_ARGS 8
 
-// Simple string comparison
-int strcmp(const char *a, const char *b)
-{
-    while (*a && *b)
-    {
-        if (*a != *b)
-            return 1;
-        a++;
-        b++;
-    }
-    return (*a == *b) ? 0 : 1;
-}
-
 // Convert a numeric string (e.g., "1024" or "0xC0401000") into an unsigned integer
 uint32_t atoi_or_hex(const char *str)
 {

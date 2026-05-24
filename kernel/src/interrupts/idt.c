@@ -1,12 +1,13 @@
 #include "idt.h"
 #include "util.h"
 #include "vga.h"
+#include "vfs.h"
 #include "task.h"
 #include "timer.h"
 #include "memory.h"
 #include "exec.h"
 #include "kmalloc.h"
-#include "stdio.h" // Assuming this contains your print/printf functions
+#include "stdio.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -23,45 +24,26 @@ idt_ptr idtp;       // tells CPU where the IDT is in memory
 
 extern void idt_flush();
 
-// This tells the C compiler:
-// "The function idt_load exists,
-// but it is written in assembly.."
-
 void initIdt()
 {
-    // limit → size of the IDT
-    // base  → address of the IDT in memory
-
-    // exampla
-    // limit = 2047
-    // base  = 0x00100000
-
-    // Meaning:
-    // "The IDT starts at 0x00100000
-    // and is 2048 bytes long."
-
-    idtp.limit = sizeof(idt_entry) * 256 - 1; // 256 * 8 =2048 ... -1 = 2047 cause cpu start from 0
+    idtp.limit = sizeof(idt_entry) * 256 - 1; 
     idtp.base = (uint32_t)&idt;
 
     memset(&idt, 0, sizeof(idt_entry) * 256);
 
-    // 0x20 commands and 0x21 data
-    // 0xA0 commands and 0xA1 data
     outPortB(0x20, 0x11);
     outPortB(0xA0, 0x11);
-
     outPortB(0x21, 0x20);
     outPortB(0xA1, 0x28);
-
     outPortB(0x21, 0x04);
     outPortB(0xA1, 0x02);
-
     outPortB(0x21, 0x01);
     outPortB(0xA1, 0x01);
-
     outPortB(0x21, 0x0);
     outPortB(0xA1, 0x0);
 
+    for (int i = 0; i < 32; i++) setIdtGate(i, 0, 0x08, 0x8E); // Placeholders
+    
     setIdtGate(0, (uint32_t)isr0, 0x08, 0x8E);
     setIdtGate(1, (uint32_t)isr1, 0x08, 0x8E);
     setIdtGate(2, (uint32_t)isr2, 0x08, 0x8E);
@@ -112,8 +94,8 @@ void initIdt()
     setIdtGate(46, (uint32_t)irq14, 0x08, 0x8E);
     setIdtGate(47, (uint32_t)irq15, 0x08, 0x8E);
 
-    setIdtGate(128, (uint32_t)isr128, 0x08, 0x8E); // System calls
-    setIdtGate(177, (uint32_t)isr177, 0x08, 0x8E); // System calls
+    setIdtGate(128, (uint32_t)isr128, 0x08, 0x8E); 
+    setIdtGate(177, (uint32_t)isr177, 0x08, 0x8E); 
 
     idt_flush((uint32_t)&idtp);
 }
@@ -125,7 +107,6 @@ void setIdtGate(uint8_t num, uint32_t base, uint16_t sel, uint8_t flags)
     idt[num].sel = sel;
     idt[num].always0 = 0;
     
-    // System calls (0x80 = 128, 0xB1 = 177) must be callable from Ring 3 (DPL 3)
     if (num == 128 || num == 177) {
         idt[num].flags = flags | 0x60;
     } else {
@@ -134,45 +115,18 @@ void setIdtGate(uint8_t num, uint32_t base, uint16_t sel, uint8_t flags)
 }
 
 const char *exception_messages[] = {
-    "Division By Zero",
-    "Debug",
-    "Non Maskable Interrupt",
-    "Breakpoint",
-    "Into Detected Overflow",
-    "Out of Bounds",
-    "Invalid Opcode",
-    "No Coprocessor",
-    "Double fault",
-    "Coprocessor Segment Overrun",
-    "Bad TSS",
-    "Segment not present",
-    "Stack fault",
-    "General protection fault",
-    "Page fault",
-    "Unknown Interrupt",
-    "Coprocessor Fault",
-    "Alignment Fault",
-    "Machine Check",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved",
-    "Reserved"};
+    "Division By Zero", "Debug", "Non Maskable Interrupt", "Breakpoint",
+    "Into Detected Overflow", "Out of Bounds", "Invalid Opcode", "No Coprocessor",
+    "Double fault", "Coprocessor Segment Overrun", "Bad TSS", "Segment not present",
+    "Stack fault", "General protection fault", "Page fault", "Unknown Interrupt",
+    "Coprocessor Fault", "Alignment Fault", "Machine Check", "Reserved",
+    "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+    "Reserved", "Reserved", "Reserved", "Reserved", "Reserved", "Reserved"};
 
-// Update your signature to return a uint32_t stack pointer
 uint32_t isr_handler(struct InterruptRegisters *regs)
 {
     if (regs->int_no < 32)
     {
-        // If it's a genuine Page Fault (Vector 14), read CR2 safely right here via inline C!
         if (regs->int_no == 14)
         {
             uint32_t faulting_address;
@@ -183,15 +137,12 @@ uint32_t isr_handler(struct InterruptRegisters *regs)
         print(exception_messages[regs->int_no]);
         print("\n");
         print("Exception! System Halted\n");
-        for (;;)
-            ;
+        for (;;) ;
     }
     else if (regs->int_no == 128 || regs->int_no == 177)
     {
         return syscall_handler(regs);
     }
-
-    // Always return the valid stack pointer context back to the assembly macro stub
     return (uint32_t)regs;
 }
 
@@ -206,70 +157,74 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         const char *str = (const char *)regs->ebx;
         printf("%s", str);
         clear_input_buffer();
-
-        // IMPORTANT: Record the new line position after the command output
-        // so the next redraw_line knows where to start drawing the prompt.
         start_line = line;
         break;
     }
     case SYS_CLEAR:
-        Reset(); // Calls your VGA screen reset
+        Reset();
         clear_input_buffer();
-
-        // IMPORTANT: Record the new line position after the command output
-        // so the next redraw_line knows where to start drawing the prompt.
         start_line = line;
-
         break;
 
     case SYS_READ:
     {
         char *buffer_dest = (char *)regs->ebx;
         uint32_t max_len = regs->ecx;
-
-        // Wait for a line to be ready
-        while (!line_ready)
-        {
-            __asm__ volatile("sti; hlt; cli");
-        }
-
+        while (!line_ready) { __asm__ volatile("sti; hlt; cli"); }
         char *kernel_buffer = get_input_buffer();
         uint32_t i = 0;
-        while (kernel_buffer[i] != '\0' && i < max_len - 1)
-        {
+        while (kernel_buffer[i] != '\0' && i < max_len - 1) {
             buffer_dest[i] = kernel_buffer[i];
             i++;
         }
         buffer_dest[i] = '\0';
-
         clear_input_buffer();
         line_ready = false;
-
         start_line = line;
         redraw_line();
         break;
     }
 
     case SYS_EXIT:
-        // Call your scheduler's task destruction process here
-        // e.g., terminate_current_task();
         printf("[KERNEL]: Task gracefully requested termination via Syscall.\n");
         killTask(currentTask->id);
-        // After killing the current task, we MUST schedule a new one!
-        // We pass 0 to schedule() to avoid saving the dead task's context.
         return schedule(0);
 
     case SYS_LS:
-        printf("Contents of Initial Ramdisk:\n");
-        tarfs_list_files();
+    {
+        const char *path = (const char *)regs->ebx;
+        fs_node_t *dir = fs_root;
+        
+        if (path && path[0] != '\0') {
+            dir = vfs_lookup(path);
+        }
 
+        if (!dir || !(dir->flags & VFS_DIRECTORY)) {
+            printf("[VFS]: Directory not found: %s\n", path ? path : "/");
+        } else {
+            printf("Contents of %s:\n", path ? path : "/");
+            for (int i = 0; ; i++) {
+                struct dirent *de = readdir_fs(dir, i);
+                if (!de) break;
+                
+                fs_node_t *node = finddir_fs(dir, de->name);
+                if (node) {
+                    printf(" [%s] %s (size: %d)\n", 
+                        (node->flags & VFS_DIRECTORY) ? "DIR " : "FILE", 
+                        de->name, node->length);
+                    // Since finddir_fs for tarfs/dev returns kmalloc'd nodes, 
+                    // we must close them to avoid leaks.
+                    close_fs(node);
+                } else {
+                    // Just print the name from dirent if node lookup fails
+                    printf(" [????] %s\n", de->name);
+                }
+            }
+        }
         clear_input_buffer();
-
-        // IMPORTANT: Record the new line position after the command output
-        // so the next redraw_line knows where to start drawing the prompt.
         start_line = line;
-
         break;
+    }
 
     case SYS_CAT:
     {
@@ -278,14 +233,9 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         char *data = tarfs_cat(filename, &size);
         if (data)
         {
-            for (uint32_t i = 0; i < size; i++)
-            {
-                putc(data[i]);
-            }
+            for (uint32_t i = 0; i < size; i++) putc(data[i]);
             printf("\n");
             clear_input_buffer();
-            // IMPORTANT: Record the new line position after the command output
-            // so the next redraw_line knows where to start drawing the prompt.
             start_line = line;
         }
         else
@@ -303,7 +253,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_UPTIME:
         printf("time : %d:%d:%d --- System Uptime: %d ticks --- seconds: %d\n", clock_hours, clock_minutes, clock_seconds, (uint32_t)getTicks(), (uint32_t)getUptimeSeconds());
-
         clear_input_buffer();
         start_line = line;
         break;
@@ -328,36 +277,22 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         const char *pid_str = (const char *)regs->ebx;
         int pid = atoi(pid_str);
-        
-        // If a task kills itself, we must schedule a new one immediately
         if (pid == currentTask->id) {
             printf("[KERNEL]: Task %d is killing itself.\n", pid);
             killTask(pid);
             return schedule(0);
         }
-
         killTask(pid);
         clear_input_buffer();
         start_line = line;
         break;
     }
 
-        // case SYS_EXEC:
-        // {
-        //     const char *filename = (const char *)regs->ebx;
-        //     run_program(filename);
-        //     clear_input_buffer();
-        //     start_line = line;
-        //     break;
-        // }
-
     case SYS_EXEC:
     {
         const char *filename = (const char *)regs->ebx;
-
-        int pid = run_program(filename); // MUST return PID
-
-        regs->eax = pid; // ✅ IMPORTANT
+        int pid = run_program(filename);
+        regs->eax = pid;
         break;
     }
 
@@ -370,7 +305,40 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_FIND_PID:
     {
         int pid = regs->ebx;
-        regs->eax = sys_find_pid(pid); // return result properly
+        regs->eax = sys_find_pid(pid);
+        break;
+    }
+
+    case SYS_OPEN:
+    {
+        const char *path = (const char *)regs->ebx;
+        uint32_t flags = regs->ecx;
+        regs->eax = vfs_open(path, flags);
+        break;
+    }
+
+    case SYS_CLOSE:
+    {
+        int fd = regs->ebx;
+        regs->eax = vfs_close(fd);
+        break;
+    }
+
+    case SYS_WRITE:
+    {
+        int fd = regs->ebx;
+        uint8_t *buffer = (uint8_t *)regs->ecx;
+        uint32_t size = regs->edx;
+        regs->eax = vfs_write(fd, buffer, size);
+        break;
+    }
+
+    case SYS_READ_VFS:
+    {
+        int fd = regs->ebx;
+        uint8_t *buffer = (uint8_t *)regs->ecx;
+        uint32_t size = regs->edx;
+        regs->eax = vfs_read(fd, buffer, size);
         break;
     }
 
@@ -382,7 +350,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         printf("  help                    - Display this menu\n");
         printf("  clear                   - Clear the terminal screen\n");
         printf("  heap                    - Print live heap allocation maps\n");
-        printf("  ls                      - List files inside the ramdisk\n");
+        printf("  ls [path]               - List directory contents (e.g. ls /tarfs)\n");
         printf("  cat <filename>          - Read text contents of a file\n");
         printf("  exec <filename>         - Execute a program\n");
         printf("  free                    - To see memory page usage\n");
@@ -402,19 +370,11 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     return (uint32_t)regs;
 }
 
-// An inline assembly function users can call to invoke SYS_PRINT
 void sys_print(const char *message)
 {
-    // Explicitly bind variables directly to x86 architectural registers
-    register uint32_t a __asm__("eax") = SYS_PRINT; // SYS_PRINT is 0
+    register uint32_t a __asm__("eax") = SYS_PRINT;
     register const char *b __asm__("ebx") = message;
-
-    __asm__ volatile(
-        "int $0x80\n\t"
-        :
-        : "r"(a), "r"(b)
-        : "memory" // Tells the compiler memory states are accessed
-    );
+    __asm__ volatile("int $0x80" : : "r"(a), "r"(b) : "memory");
 }
 
 void sys_clear()
@@ -429,45 +389,19 @@ void sys_exit()
     __asm__ volatile("int $0x80" : : "r"(a));
 }
 
-void *irq_routines[16] = {
-    0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0};
+void *irq_routines[16] = {0};
 
-void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r))
-{
-    irq_routines[irq] = handler;
-}
-
-void irq_uninstall_handler(int irq)
-{
-    irq_routines[irq] = 0;
-}
+void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r)) { irq_routines[irq] = handler; }
+void irq_uninstall_handler(int irq) { irq_routines[irq] = 0; }
 
 uint32_t irq_handler(struct InterruptRegisters *regs)
 {
-    void (*handler)(struct InterruptRegisters *regs);
+    void (*handler)(struct InterruptRegisters *regs) = irq_routines[regs->int_no - 32];
+    if (handler) handler(regs);
 
-    handler = irq_routines[regs->int_no - 32];
+    if (regs->int_no >= 40) outPortB(0xA0, 0x20);
+    outPortB(0x20, 0x20);
 
-    if (handler)
-    {
-        handler(regs);
-    }
-
-    // Handle PIC End-Of-Interrupt signals
-    if (regs->int_no >= 40)
-    {
-        outPortB(0xA0, 0x20); // Send EOI to Slave PIC
-    }
-    outPortB(0x20, 0x20); // Send EOI to Master PIC
-
-    // --- TASK SWITCH HOOK ---
-    // If this was the PIT Timer (IRQ 0 / Vector 32), swap task stacks!
-    if (regs->int_no == 32)
-    {
-        return schedule((uint32_t)regs);
-    }
-
-    // For all other interrupts (Keyboard, etc.), return the current stack unchanged
+    if (regs->int_no == 32) return schedule((uint32_t)regs);
     return (uint32_t)regs;
 }

@@ -2,6 +2,7 @@
 #define TASK_H
 
 #include "stdint.h"
+#include "vfs.h"
 
 typedef struct {
     uint32_t eax, ecx, edx, ebx;
@@ -17,6 +18,7 @@ typedef struct Task {
     int isUser;          // Added: Flag for Ring 3 vs Ring 0
     uint32_t state;      // Added: Task state (e.g., RUNNING, DEAD)
     uint32_t pageDirectory;
+    File *fd_table[MAX_FILES_PER_PROCESS];
     struct Task* next;
 } Task;
 

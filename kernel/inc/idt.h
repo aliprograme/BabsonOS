@@ -27,6 +27,10 @@ void sys_exit();
 #define SYS_FIND_PID 14
 #define SYS_YIELD 15
 #define SYS_WAIT 16
+#define SYS_OPEN 17
+#define SYS_CLOSE 18
+#define SYS_WRITE 19
+#define SYS_READ_VFS 20
 
 typedef struct {
     uint16_t base_low;

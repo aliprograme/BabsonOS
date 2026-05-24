@@ -39,19 +39,6 @@ static void print_permissions(uint32_t mode)
     printf("%s", perms);
 }
 
-// Simple string comparison helper
-static int mystrcmp(const char *a, const char *b)
-{
-    while (*a && *b)
-    {
-        if (*a != *b)
-            return 1;
-        a++;
-        b++;
-    }
-    return (*a == *b) ? 0 : 1;
-}
-
 void initTarfs(uint32_t physical_start, uint32_t physical_end)
 {
     tarfs_size = physical_end - physical_start;
@@ -89,28 +76,28 @@ void tarfs_list_files(void)
         }
 
         uint32_t file_size = octal_to_int(header->size, 12);
-        uint32_t mode      = octal_to_int(header->mode, 8);
+        uint32_t mode = octal_to_int(header->mode, 8);
 
         char type = '?';
 
         switch (header->typeflag)
         {
-            case '0':
-            case '\0':
-                type = '-'; // regular file
-                break;
+        case '0':
+        case '\0':
+            type = '-'; // regular file
+            break;
 
-            case '5':
-                type = 'd'; // directory
-                break;
+        case '5':
+            type = 'd'; // directory
+            break;
 
-            case '2':
-                type = 'l'; // symlink
-                break;
+        case '2':
+            type = 'l'; // symlink
+            break;
 
-            default:
-                type = '?';
-                break;
+        default:
+            type = '?';
+            break;
         }
 
         // TYPE
@@ -194,6 +181,16 @@ void tarfs_list_files(void)
     printf("--------------------------------------------------------\n");
 }
 
+// Helper to match names while ignoring the optional "./" prefix
+static int tar_match_name(const char *tar_name, const char *search_name)
+{
+    if (tar_name[0] == '.' && tar_name[1] == '/')
+    {
+        tar_name += 2;
+    }
+    return strcmp(tar_name, search_name) == 0;
+}
+
 // Look up a specific file and return a direct pointer to its contents
 char *tarfs_cat(const char *filename, uint32_t *out_size)
 {
@@ -211,7 +208,7 @@ char *tarfs_cat(const char *filename, uint32_t *out_size)
 
         uint32_t file_size = octal_to_int(header->size, 12);
 
-        if (mystrcmp(header->name, filename) == 0)
+        if (tar_match_name(header->name, filename))
         {
             *out_size = file_size;
             // The file content lives exactly 512 bytes after the header start
@@ -222,4 +219,100 @@ char *tarfs_cat(const char *filename, uint32_t *out_size)
     }
 
     return NULL; // File not found
+}
+
+// --- VFS IMPLEMENTATION ---
+
+static fs_node_t *tar_root;
+static struct dirent dirent_struct;
+
+static uint32_t tar_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)
+{
+    uint32_t file_size = 0;
+    char *data = tarfs_cat(node->name, &file_size);
+    if (!data)
+        return 0;
+
+    if (offset >= file_size)
+        return 0;
+    if (offset + size > file_size)
+        size = file_size - offset;
+
+    memcpy(buffer, (uint8_t *)(data + offset), size);
+    return size;
+}
+
+static void tar_close(fs_node_t *node)
+{
+    // Only free the node if it's NOT the root node
+    if (node != tar_root)
+    {
+        kfree(node);
+    }
+}
+
+static struct dirent *tar_readdir(fs_node_t *node, uint32_t index)
+{
+    (void)node;
+    uint32_t address = tarfs_virtual_start;
+    uint32_t i = 0;
+
+    while (address < tarfs_virtual_start + tarfs_size)
+    {
+        TarHeader *header = (TarHeader *)address;
+        if (header->name[0] == '\0')
+            break;
+
+        if (i == index)
+        {
+            const char *name = header->name;
+            if (name[0] == '.' && name[1] == '/')
+                name += 2;
+            strcpy(dirent_struct.name, (char *)name);
+            dirent_struct.ino = i;
+            return &dirent_struct;
+        }
+
+        uint32_t file_size = octal_to_int(header->size, 12);
+        address += 512 + ((file_size + 511) & ~511);
+        i++;
+    }
+    return NULL;
+}
+
+static fs_node_t *tar_finddir(fs_node_t *node, char *name)
+{
+    (void)node;
+    uint32_t address = tarfs_virtual_start;
+    while (address < tarfs_virtual_start + tarfs_size)
+    {
+        TarHeader *header = (TarHeader *)address;
+        if (header->name[0] == '\0')
+            break;
+
+        if (tar_match_name(header->name, name))
+        {
+
+            fs_node_t *file = (fs_node_t *)kmalloc(sizeof(fs_node_t));
+            memset(file, 0, sizeof(fs_node_t));
+
+            const char *hname = header->name;
+            if (hname[0] == '.' && hname[1] == '/')
+                hname += 2;
+            strcpy(file->name, (char *)hname);
+
+            file->mask = file->uid = file->gid = 0;
+            file->length = octal_to_int(header->size, 12);
+            file->inode = 0;
+            file->flags = (header->typeflag == '5') ? VFS_DIRECTORY : VFS_FILE;
+            file->read = tar_read;
+            file->close = tar_close;
+            file->readdir = tar_readdir;
+            file->finddir = tar_finddir;
+            return file;
+        }
+
+        uint32_t file_size = octal_to_int(header->size, 12);
+        address += 512 + ((file_size + 511) & ~511);
+    }
 }

@@ -68,9 +68,10 @@
 typedef struct KmallocBlock {
     uint32_t            magic;   // Corruption-detection sentinel
     uint32_t            size;    // Total bytes: header + data + pad
-    bool                used;    // true = allocated, false = free
+    uint32_t            used;    // true = allocated, false = free
     struct KmallocBlock* next;   // Higher-address neighbor in heap
     struct KmallocBlock* prev;   // Lower-address neighbor in heap
+    uint32_t            reserved[3]; // 20: Padding to exactly 32 bytes
 } KmallocBlock;
 
 // --- Global State ------------------------------------------------------------

@@ -2,6 +2,7 @@
 #define TARFS_H
 
 #include "stdint.h"
+#include "vfs.h"
 
 // A standard TAR file header is exactly 512 bytes long.
 // Fields are stored as null-terminated ASCII octal strings!
@@ -29,5 +30,8 @@ typedef struct {
 void initTarfs(uint32_t physical_start, uint32_t physical_end);
 void tarfs_list_files(void);
 char* tarfs_cat(const char* filename, uint32_t* out_size);
+
+// VFS Integration
+fs_node_t *init_tarfs_vfs(void);
 
 #endif

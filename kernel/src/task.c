@@ -10,7 +10,6 @@ Task *volatile currentTask = NULL;
 Task *volatile taskListHead = NULL;
 static int nextTaskId = 1;
 
-
 void initScheduler(void)
 {
     Task *mainTask = (Task *)kmalloc(sizeof(Task));
@@ -28,6 +27,12 @@ void initScheduler(void)
     mainTask->pageDirectory = (uint32_t)memGetCurrentPageDir();
 
     mainTask->next = mainTask; // Circular list with only one task to start cause the idle task is the main task
+
+    // Initialize FD table
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+    {
+        mainTask->fd_table[i] = NULL;
+    }
 
     currentTask = mainTask;  // Start the scheduler with the main task as the first task
     taskListHead = mainTask; // Initialize the task list with the main task as the head
@@ -75,6 +80,12 @@ void *createTask(void (*entry_point)(void))
     *(--stack) = 0x10; // DS
 
     newTask->esp = (uint32_t)stack;
+
+    // Initialize FD table
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+    {
+        newTask->fd_table[i] = NULL;
+    }
 
     newTask->next = taskListHead->next;
     taskListHead->next = newTask;
@@ -126,6 +137,12 @@ void *createUserTaskWithPageDir(
 
     newTask->esp = (uint32_t)stack;
 
+    // Initialize FD table
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+    {
+        newTask->fd_table[i] = NULL;
+    }
+
     // add to scheduler
     newTask->next = taskListHead->next;
     taskListHead->next = newTask;
@@ -139,7 +156,8 @@ uint32_t schedule(uint32_t current_esp)
         return current_esp;
 
     // Only save the context if it's a valid one (non-zero)
-    if (current_esp != 0) {
+    if (current_esp != 0)
+    {
         currentTask->esp = current_esp;
     }
 
@@ -206,7 +224,18 @@ int killTask(int pid)
             curr->state = 0;
 
             // 3. IF IT IS NOT THE CURRENT TASK, WE CAN CLEAN UP NOW
-            if (curr != currentTask) {
+            if (curr != currentTask)
+            {
+
+                // CLOSE ALL OPEN FILES
+                for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+                {
+                    if (curr->fd_table[i])
+                    {
+                        vfs_close_for_task(curr, i);
+                    }
+                }
+
                 // FREE KERNEL STACK
                 kfree((void *)(curr->kstack - 4096));
 
@@ -220,7 +249,9 @@ int killTask(int pid)
                 // FREE TASK STRUCT
                 kfree(curr);
                 printf("[TASK]: Process %d killed and cleaned up\n", pid);
-            } else {
+            }
+            else
+            {
                 // If it IS the current task, we just mark it dead and removed from the list.
                 // The actual task struct and stack will remain as "zombie" memory for now
                 // to avoid crashing while the CPU is still using this stack.
@@ -264,9 +295,10 @@ int sys_find_pid(int pid)
     if (!taskListHead)
         return 0;
 
-    Task* t = taskListHead;
+    Task *t = taskListHead;
 
-    do {
+    do
+    {
         if (t->id == pid && t->state == 1)
             return 1;
 

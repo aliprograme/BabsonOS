@@ -14,6 +14,7 @@
 #include "task.h"
 #include "exec.h"
 #include "rtc.h"
+#include "tarfs.h"
 
 // A simple separate task function to run concurrently with your shell
 // Create a global variable we can inspec
@@ -101,27 +102,43 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
 
     printf(
         "Time: %d:%d:%d\n",
-        time.hour +1, // Adjust for timezone (UTC+1 for Babson)
+        time.hour + 1, // Adjust for timezone (UTC+1 for Babson)
         time.minute,
-        time.second
-    );
+        time.second);
 
     clock_seconds = time.second;
     clock_minutes = time.minute;
-    clock_hours   = time.hour + 1; // Adjust for timezone (UTC+1 for Babson)
+    clock_hours = time.hour + 1; // Adjust for timezone (UTC+1 for Babson)
 
     initMemory(mem_upper_bytes, physicalAllocStart);
 
     kmallocInit(0x100000);
     printf("[HEAP]: Kernel heap initialized with 1 MiB storage.\n");
 
+    // CRITICAL: Initialize the scheduler BEFORE any VFS calls,
+    // because VFS operations (like vfs_open) access currentTask->fd_table.
+    initScheduler();
+
+    vfs_init();
+    extern void init_dev_vfs();
+    init_dev_vfs();
+
     if (ramdisk_phys_start != 0)
     {
         initTarfs(ramdisk_phys_start, ramdisk_phys_end);
+        vfs_mount(init_tarfs_vfs());
+        printf("[VFS]: TARFS mounted at /tarfs.\n");
     }
     else
     {
         printf("[TARFS WARNING]: No multiboot ramdisk module detected!\n");
+    }
+
+    // After mounting, we can find /dev/vga and maybe map FD 1 to it for the main task
+    int vga_fd = vfs_open("/dev/vga", 0);
+    if (vga_fd != -1)
+    {
+        printf("[VFS]: /dev/vga opened as FD %d\n", vga_fd);
     }
 
     int *array = (int *)kcalloc(250, sizeof(int));
@@ -131,38 +148,8 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
         kfree(array);
     }
 
-    uint32_t physA = pmmAllocPageFrame();
-    uint32_t physB = pmmAllocPageFrame();
-    uint32_t virtA = 0xD0000000;
-    uint32_t virtB = 0xD0001000;
-
-    memMapPage(virtA, physA, PAGE_FLAG_WRITE);
-    memMapPage(virtB, physB, PAGE_FLAG_WRITE);
-
-    volatile uint32_t *ptrA = (volatile uint32_t *)virtA;
-    volatile uint32_t *ptrB = (volatile uint32_t *)virtB;
-    *ptrA = 0xDEADBEEF;
-    *ptrB = 0xCAFEBABE;
-
-    if (*ptrA == 0xDEADBEEF && *ptrB == 0xCAFEBABE)
-    {
-        printf("[PAGING CHECK]: Success! 4 KiB isolating pages confirmed.\n");
-    }
-    else
-    {
-        printf("[PAGING CHECK]: FAILED! Pages are overlapping.\n");
-    }
-
-    // Initialize the scheduler system
-    initScheduler();
-
-    // Create a background parallel task thread (stays in Ring 0)
-    // void* task1add = createTask(background_worker);
-    // void* task2add = createTask(background_worker_two);
-
     printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'init'...\n");
-    run_program("init"); 
-    
+    run_program("/tarfs/init");
 
     update_start_line();
     clear_input_buffer();
