@@ -15,9 +15,15 @@ $NASM -f elf32 user/crt/crt0.asm -o user/build/crt0.o
 
 echo "[USER] Building libc..."
 $NASM -f elf32 user/libc/syscall.asm -o user/build/syscall.o
+
+echo "[USER] Building stdio library..."
 $USER_CC $CFLAGS -c user/libc/stdio.c -o user/build/stdio.o
+
 echo "[USER] Building string library..."
 $USER_CC $CFLAGS -c user/libc/string.c -o user/build/string.o
+
+echo "[USER] Building stdlib library..."
+$USER_CC $CFLAGS -c user/libc/stdlib.c -o user/build/stdlib.o
 
 
 # ---------------- INIT ----------------
@@ -31,7 +37,8 @@ $USER_LD -T user/linker.ld \
     user/build/syscall.o \
     user/build/stdio.o \
     user/build/init.o \
-    user/build/string.o 
+    user/build/string.o \
+    user/build/stdlib.o
 
 # ---------------- SHELL ----------------
 echo "[USER] Building SHELL..."
@@ -44,7 +51,8 @@ $USER_LD -T user/linker.ld \
     user/build/syscall.o \
     user/build/stdio.o \
     user/build/shell.o \
-    user/build/string.o 
+    user/build/string.o \
+    user/build/stdlib.o
 
 
 echo "[USER] Done."

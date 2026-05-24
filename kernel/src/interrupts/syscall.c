@@ -171,8 +171,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_KILL:
     {
-        const char *pid_str = (const char *)regs->ebx;
-        int pid = atoi(pid_str);
+
+        int pid = regs->ebx;
         if (pid == currentTask->id)
         {
             printf("[KERNEL]: Task %d is killing itself.\n", pid);
