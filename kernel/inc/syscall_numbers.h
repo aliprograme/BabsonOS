@@ -22,5 +22,12 @@
 #define SYS_CLOSE 18
 #define SYS_WRITE 19
 #define SYS_READ_VFS 20
+#define SYS_FORK 21
+#define SYS_READDIR 22
+#define SYS_DUP2 23
+#define SYS_PIPE 24
+#define SYS_SBRK 25
+#define SYS_MKDIR 26
+#define SYS_CREATE 27
 
 #endif

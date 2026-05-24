@@ -123,6 +123,10 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     extern void init_dev_vfs();
     init_dev_vfs();
 
+    extern fs_node_t *init_ramdisk_vfs(void);
+    vfs_mount(init_ramdisk_vfs());
+    printf("[VFS]: RAMDisk mounted at /tmp.\n");
+
     if (ramdisk_phys_start != 0)
     {
         initTarfs(ramdisk_phys_start, ramdisk_phys_end);

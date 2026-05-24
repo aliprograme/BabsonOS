@@ -82,6 +82,7 @@ typedef struct File {
     fs_node_t *node;             // Pointer to the underlying VFS node (the actual file)
     uint32_t offset;             // Current read/write cursor position within the file
     uint32_t flags;              // Open flags (read-only, write-only, append, etc.)
+    int ref_count;               // Reference count for shared file descriptions (fork)
 } File;
 
 // --- Core VFS Functions (filesystem-agnostic wrappers) ---
@@ -151,4 +152,9 @@ int vfs_read(int fd, uint8_t *buffer, uint32_t size);
 // Returns: bytes written, -1 on error (invalid fd, not open for writing, disk full)
 int vfs_write(int fd, uint8_t *buffer, uint32_t size);
 
-#endif                             // End of include guard
+int sys_pipe(int pipefd[2]);
+fs_node_t *init_ramdisk_vfs(void);
+int ramdisk_create(const char *name);
+
+#endif
+                             // End of include guard

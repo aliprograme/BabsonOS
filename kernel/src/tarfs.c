@@ -54,13 +54,12 @@ void initTarfs(uint32_t physical_start, uint32_t physical_end)
     {
         uint32_t phys = physical_start + (i * 0x1000);
         uint32_t virt = tarfs_virtual_start + (i * 0x1000);
-        memMapPage(virt, phys, 0); // Read-only is fine for a ramdisk!
+        memMapPage(virt, phys, PAGE_FLAG_PRESENT); 
     }
 
     printf("[TARFS]: Ramdisk mapped successfully (%d KB)\n", tarfs_size / 1024);
 }
 
-// List all files inside the loaded .tar archive (The 'ls' command backend)
 // List all files inside the loaded .tar archive (The 'ls' command backend)
 void tarfs_list_files(void)
 {
@@ -228,7 +227,7 @@ char *tarfs_cat(const char *filename, uint32_t *out_size)
 
 // --- VFS IMPLEMENTATION ---
 
-static fs_node_t *tar_root;
+static fs_node_t *tar_root = NULL;
 static struct dirent dirent_struct;
 
 fs_node_t *init_tarfs_vfs(void)
@@ -239,16 +238,8 @@ fs_node_t *init_tarfs_vfs(void)
         memset(tar_root, 0, sizeof(fs_node_t));
 
         strcpy(tar_root->name, "tarfs");
-        tar_root->mask = tar_root->uid = tar_root->gid = 0;
-        tar_root->length = 0;
-
         tar_root->flags = VFS_DIRECTORY;
-
-        tar_root->read = NULL;
-        tar_root->write = NULL;
-        tar_root->open = NULL;
         tar_root->close = tar_close;
-
         tar_root->readdir = tar_readdir;
         tar_root->finddir = tar_finddir;
     }
@@ -258,23 +249,22 @@ fs_node_t *init_tarfs_vfs(void)
 
 static uint32_t tar_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)
 {
-    uint32_t file_size = 0;
-    char *data = tarfs_cat(node->name, &file_size);
-    if (!data)
-        return 0;
+    uint32_t file_size = node->length;
+    uint8_t *data = (uint8_t *)node->impl;
+    
+    if (!data) return 0;
 
     if (offset >= file_size)
         return 0;
     if (offset + size > file_size)
         size = file_size - offset;
 
-    memcpy(buffer, (uint8_t *)(data + offset), size);
+    memcpy(buffer, data + offset, size);
     return size;
 }
 
 static void tar_close(fs_node_t *node)
 {
-    // Only free the node if it's NOT the root node
     if (node != tar_root)
     {
         kfree(node);
@@ -322,27 +312,22 @@ static fs_node_t *tar_finddir(fs_node_t *node, char *name)
 
         if (tar_match_name(header->name, name))
         {
-
             fs_node_t *file = (fs_node_t *)kmalloc(sizeof(fs_node_t));
             memset(file, 0, sizeof(fs_node_t));
 
-            const char *hname = header->name;
-            if (hname[0] == '.' && hname[1] == '/')
-                hname += 2;
-            strcpy(file->name, (char *)hname);
-
-            file->mask = file->uid = file->gid = 0;
+            strcpy(file->name, name);
             file->length = octal_to_int(header->size, 12);
-            file->inode = 0;
             file->flags = (header->typeflag == '5') ? VFS_DIRECTORY : VFS_FILE;
             file->read = tar_read;
             file->close = tar_close;
             file->readdir = tar_readdir;
             file->finddir = tar_finddir;
+            file->impl = (uint32_t)(address + 512); // Store data pointer
             return file;
         }
 
         uint32_t file_size = octal_to_int(header->size, 12);
         address += 512 + ((file_size + 511) & ~511);
     }
+    return NULL;
 }

@@ -18,6 +18,7 @@ typedef struct Task {
     int isUser;          // Added: Flag for Ring 3 vs Ring 0
     uint32_t state;      // Added: Task state (e.g., RUNNING, DEAD)
     uint32_t pageDirectory;
+    uint32_t heap_end;   // Added: End of userland heap
     File *fd_table[MAX_FILES_PER_PROCESS];
     struct Task* next;
 } Task;
@@ -33,6 +34,7 @@ void listProcesses(void);
 int killTask(int pid);
 uint32_t schedule(uint32_t current_esp);
 int sys_find_pid(int pid);
+int sys_fork(void *regs);
 
 // Add this line so C files know currentTask is global
 extern Task *volatile currentTask;

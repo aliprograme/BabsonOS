@@ -32,3 +32,28 @@ int strlen(const char *s)
         len++;
     return len;
 }
+
+char *strcpy(char *dest, const char *src)
+{
+    char *d = dest;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+char *strcat(char *dest, const char *src)
+{
+    char *d = dest;
+    while (*d) d++;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+char *strchr(const char *s, int c)
+{
+    while (*s != (char)c)
+    {
+        if (!*s++)
+            return 0;
+    }
+    return (char *)s;
+}

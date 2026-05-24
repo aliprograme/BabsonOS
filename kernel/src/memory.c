@@ -221,6 +221,50 @@ uint32_t* memCreatePageDir() {
     return dir;
 }
 
+uint32_t* memClonePageDir(uint32_t* srcDir) {
+    uint32_t* destDir = memCreatePageDir();
+    if (!destDir) return NULL;
+
+    uint32_t* currentDir = memGetCurrentPageDir();
+    
+    // Ensure we are working with the source directory's mappings
+    if (currentDir != srcDir) memChangePageDir(srcDir);
+
+    for (int i = 0; i < 768; i++) {
+        uint32_t pde = srcDir[i];
+        if (pde & PAGE_FLAG_PRESENT) {
+            uint32_t* srcPT = (uint32_t*)REC_PAGETABLE(i);
+            
+            for (int j = 0; j < 1024; j++) {
+                uint32_t pte = srcPT[j];
+                if (pte & PAGE_FLAG_PRESENT) {
+                    uint32_t vaddr = (i << 22) | (j << 12);
+                    uint32_t flags = pte & 0xFFF;
+                    
+                    // Allocate new physical frame for the child
+                    uint32_t childPhys = pmmAllocPageFrame();
+                    
+                    // Use a temporary kernel virtual address for copying
+                    // 0xCFFFF000 is a safe bet in the higher-half kernel space
+                    uint32_t temp_vaddr = 0xCFFFF000;
+                    memMapPage(temp_vaddr, childPhys, PAGE_FLAG_WRITE);
+                    
+                    // Copy the data from the parent's page to the child's new frame
+                    memcpy((void*)temp_vaddr, (void*)vaddr, 4096);
+                    
+                    // Map the new frame into the child's page directory
+                    memMapPageInDir(destDir, vaddr, childPhys, flags);
+                }
+            }
+        }
+    }
+
+    // Restore the original page directory if we changed it
+    if (currentDir != srcDir) memChangePageDir(currentDir);
+    
+    return destDir;
+}
+
 void memFreePageDir(uint32_t* dir) {
     int idx = -1;
     for (int i = 0; i < NUM_PAGES_DIRS; i++) {

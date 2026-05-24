@@ -185,11 +185,32 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         break;
     }
 
+    case SYS_FORK:
+        regs->eax = sys_fork(regs);
+        break;
+
+    case SYS_WAIT:
+    {
+        int pid = regs->ebx;
+        if (sys_find_pid(pid))
+        {
+            // Rewind EIP so the 'int 0x80' instruction is re-executed
+            // when this task is scheduled again. This effectively blocks
+            // the task without a busy-wait loop in the kernel.
+            regs->eip -= 2;
+            return schedule((uint32_t)regs);
+        }
+        regs->eax = 0;
+        break;
+    }
+
     case SYS_EXEC:
     {
-        const char *filename = (const char *)regs->ebx;
-        int pid = run_program(filename);
-        regs->eax = pid;
+        const char *cmdline = (const char *)regs->ebx;
+        if (exec_current_task(cmdline, regs) == 0) {
+            return (uint32_t)regs;
+        }
+        regs->eax = -1;
         break;
     }
 
@@ -239,8 +260,100 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         break;
     }
 
+    case SYS_READDIR:
+    {
+        int fd = regs->ebx;
+        struct dirent *user_de = (struct dirent *)regs->ecx;
+        int index = regs->edx;
+        
+        if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[fd]) {
+            regs->eax = -1;
+            break;
+        }
+        
+        struct dirent *de = readdir_fs(currentTask->fd_table[fd]->node, index);
+        if (de) {
+            memcpy(user_de, de, sizeof(struct dirent));
+            regs->eax = 1;
+        } else {
+            regs->eax = 0;
+        }
+        break;
+    }
+
+    case SYS_DUP2:
+    {
+        int oldfd = regs->ebx;
+        int newfd = regs->ecx;
+        
+        if (oldfd < 0 || oldfd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[oldfd]) {
+            regs->eax = -1;
+            break;
+        }
+        if (newfd < 0 || newfd >= MAX_FILES_PER_PROCESS) {
+            regs->eax = -1;
+            break;
+        }
+
+        if (newfd == oldfd) {
+            regs->eax = newfd;
+            break;
+        }
+        
+        if (currentTask->fd_table[newfd]) {
+            vfs_close(newfd);
+        }
+        
+        currentTask->fd_table[newfd] = currentTask->fd_table[oldfd];
+        currentTask->fd_table[newfd]->ref_count++;
+        regs->eax = newfd;
+        break;
+    }
+
     case SYS_YIELD:
         return schedule((uint32_t)regs);
+
+    case SYS_PIPE:
+    {
+        int *pipefd = (int *)regs->ebx;
+        regs->eax = sys_pipe(pipefd);
+        break;
+    }
+
+    case SYS_SBRK:
+    {
+        int increment = (int)regs->ebx;
+        uint32_t old_heap_end = currentTask->heap_end;
+        uint32_t new_heap_end = old_heap_end + increment;
+
+        if (increment > 0) {
+            // Allocate new pages if needed
+            uint32_t start_page = (old_heap_end + 4095) & ~4095;
+            uint32_t end_page = (new_heap_end + 4095) & ~4095;
+            for (uint32_t addr = start_page; addr < end_page; addr += 4096) {
+                uint32_t phys = pmmAllocPageFrame();
+                memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+            }
+        }
+        
+        currentTask->heap_end = new_heap_end;
+        regs->eax = old_heap_end;
+        break;
+    }
+
+    case SYS_CREATE:
+    {
+        const char *path = (const char *)regs->ebx;
+        // Manual comparison to avoid dependency issues in syscall.c
+        bool is_tmp = (path[0] == '/' && path[1] == 't' && path[2] == 'm' && path[3] == 'p' && path[4] == '/');
+        
+        if (is_tmp) {
+            regs->eax = ramdisk_create(path + 5);
+        } else {
+            regs->eax = -1;
+        }
+        break;
+    }
 
     case SYS_HELP:
         printf("Available commands:\n");

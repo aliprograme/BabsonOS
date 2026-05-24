@@ -22,6 +22,13 @@ global sys_open
 global sys_close
 global sys_write
 global sys_read_vfs
+global sys_fork
+global sys_readdir
+global sys_dup2
+global sys_pipe
+global sys_sbrk
+global sys_mkdir
+global sys_create
 
 ; syscall numbers
 SYS_PRINT      equ 0
@@ -45,6 +52,13 @@ SYS_OPEN       equ 17
 SYS_CLOSE      equ 18
 SYS_WRITE      equ 19
 SYS_READ_VFS   equ 20
+SYS_FORK       equ 21
+SYS_READDIR    equ 22
+SYS_DUP2       equ 23
+SYS_PIPE       equ 24
+SYS_SBRK       equ 25
+SYS_MKDIR      equ 26
+SYS_CREATE     equ 27
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -187,5 +201,56 @@ sys_read_vfs:
     mov ebx, [esp + 4]
     mov ecx, [esp + 8]
     mov edx, [esp + 12]
+    int 0x80
+    ret
+
+; ---------------- FORK ----------------
+sys_fork:
+    mov eax, SYS_FORK
+    int 0x80
+    ret
+
+; ---------------- READDIR ----------------
+sys_readdir:
+    mov eax, SYS_READDIR
+    mov ebx, [esp + 4]
+    mov ecx, [esp + 8]
+    mov edx, [esp + 12]
+    int 0x80
+    ret
+
+; ---------------- DUP2 ----------------
+sys_dup2:
+    mov eax, SYS_DUP2
+    mov ebx, [esp + 4]
+    mov ecx, [esp + 8]
+    int 0x80
+    ret
+
+; ---------------- PIPE ----------------
+sys_pipe:
+    mov eax, SYS_PIPE
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+; ---------------- SBRK ----------------
+sys_sbrk:
+    mov eax, SYS_SBRK
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+; ---------------- MKDIR ----------------
+sys_mkdir:
+    mov eax, SYS_MKDIR
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+; ---------------- CREATE ----------------
+sys_create:
+    mov eax, SYS_CREATE
+    mov ebx, [esp + 4]
     int 0x80
     ret

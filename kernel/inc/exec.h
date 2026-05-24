@@ -2,6 +2,7 @@
 #define EXEC_H
 
 #include "stdint.h"
+#include "util.h" // For struct InterruptRegisters
 
 // ELF structures (32-bit)
 typedef struct {
@@ -36,5 +37,6 @@ typedef struct {
 
 // ELF loader
 int run_program(const char *filename);
+int exec_current_task(const char *cmdline, struct InterruptRegisters *regs);
 
 #endif

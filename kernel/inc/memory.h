@@ -15,6 +15,7 @@ void memSetupCleanPaging(void);
 void pmmFreePageFrame(uint32_t phys) ;
 uint32_t memGetPageDirPhys(uint32_t* dir);
 uint32_t* memCreatePageDir();
+uint32_t* memClonePageDir(uint32_t* srcDir);
 void memFreePageDir(uint32_t* dir);
 void memMapPageInDir(uint32_t* pageDir,
                      uint32_t virtualAddr,

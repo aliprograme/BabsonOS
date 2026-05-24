@@ -21,6 +21,7 @@ void initScheduler(void)
     mainTask->esp = current_esp;
     mainTask->kstack = current_esp; // Main kernel task doesn't strictly need this but good for consistency
     mainTask->isUser = 0;
+    mainTask->heap_end = 0;
     mainTask->state = 1; // Mark as RUNNING immediately for simplicity (scheduler can check this)
 
     // The main task starts in the kernel page directory
@@ -49,6 +50,7 @@ void *createTask(void (*entry_point)(void))
     // Kernel tasks share the current (likely kernel) page directory
     newTask->pageDirectory = (uint32_t)memGetCurrentPageDir();
     newTask->isUser = 0;
+    newTask->heap_end = 0;
 
     // Allocate a 4 KiB stack for the task
     uint32_t stack_alloc = (uint32_t)kmalloc(4096);
@@ -104,6 +106,7 @@ void *createUserTaskWithPageDir(
 
     newTask->id = nextTaskId++;
     newTask->pageDirectory = (uint32_t)pageDir;
+    newTask->heap_end = 0x40000000; // Standard starting address for user heap
     newTask->isUser = 1;
     newTask->state = 1; // Mark as RUNNING immediately for simplicity (scheduler can check this)
 
@@ -306,4 +309,60 @@ int sys_find_pid(int pid)
     } while (t != taskListHead);
 
     return 0;
+}
+
+int sys_fork(void *r)
+{
+    struct InterruptRegisters *regs = (struct InterruptRegisters *)r;
+
+    // 1. Clone the address space
+    uint32_t *new_pd = memClonePageDir((uint32_t *)currentTask->pageDirectory);
+    if (!new_pd)
+        return -1;
+
+    // 2. Allocate new task structure
+    Task *child = (Task *)kmalloc(sizeof(Task));
+    child->id = nextTaskId++;
+    child->pageDirectory = (uint32_t)new_pd;
+    child->heap_end = currentTask->heap_end;
+    child->isUser = currentTask->isUser;
+    child->state = 1;
+
+    // 3. Clone File Descriptor table (increment ref_counts)
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+    {
+        child->fd_table[i] = currentTask->fd_table[i];
+        if (child->fd_table[i])
+        {
+            child->fd_table[i]->ref_count++;
+        }
+    }
+
+    // 4. Setup Kernel Stack
+    // We need to copy the kernel stack content so the child can "return" from the same place
+    uint32_t kstack = (uint32_t)kmalloc(4096);
+    child->kstack = kstack + 4096;
+
+    // Calculate how much of the stack is actually used
+    // currentTask->kstack is the top. regs is the current position.
+    uint32_t used_stack = currentTask->kstack - (uint32_t)regs;
+    uint32_t child_regs_ptr = child->kstack - used_stack;
+
+    memcpy((void *)child_regs_ptr, (void *)regs, used_stack);
+
+    child->esp = child_regs_ptr;
+
+    // 5. Set return values
+    // Child's EAX should be 0
+    struct InterruptRegisters *child_regs = (struct InterruptRegisters *)child_regs_ptr;
+    child_regs->eax = 0;
+
+    // 6. Add to scheduler
+    child->next = taskListHead->next;
+    taskListHead->next = child;
+
+    printf("[SCHEDULER]: Forked task %d (parent %d)\n", child->id, currentTask->id);
+
+    // Parent returns child's PID
+    return child->id;
 }

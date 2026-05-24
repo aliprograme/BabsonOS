@@ -22,9 +22,117 @@ static void clean_input(char *buf)
     }
 }
 
+static int execute_command(char *cmdline, int in_fd, int out_fd) {
+    int pid = sys_fork();
+    if (pid == 0) {
+        // Child
+        if (in_fd != 0) {
+            sys_dup2(in_fd, 0);
+            sys_close(in_fd);
+        }
+        if (out_fd != 1) {
+            sys_dup2(out_fd, 1);
+            sys_close(out_fd);
+        }
+        
+        // Close all other FDs to be safe
+        for (int i = 3; i < 32; i++) sys_close(i);
+        
+        char full_path[256];
+        if (cmdline[0] == '/') {
+            strcpy(full_path, cmdline);
+        } else {
+            strcpy(full_path, "/tarfs/");
+            strcat(full_path, cmdline);
+        }
+        
+        sys_exec(full_path);
+        sys_print("Command not found\n");
+        sys_exit();
+    }
+    return pid;
+}
+
+static void run_pipeline(char *buffer) {
+    char *cmds[16];
+    int cmd_count = 0;
+    
+    char *token = buffer;
+    while (*token) {
+        while (*token == ' ') token++;
+        if (*token == '\0') break;
+        cmds[cmd_count++] = token;
+        char *pipe = strchr(token, '|');
+        if (!pipe) break;
+        *pipe = '\0';
+        token = pipe + 1;
+    }
+    
+    int last_in = 0;
+    int pids[16];
+    
+    for (int i = 0; i < cmd_count; i++) {
+        int pipefd[2] = {-1, -1};
+        int out_fd = 1;
+        
+        if (i < cmd_count - 1) {
+            if (sys_pipe(pipefd) < 0) {
+                sys_print("Pipe failed\n");
+                return;
+            }
+            out_fd = pipefd[1];
+        }
+        
+        // Handle redirection for the last command in pipeline
+        if (i == cmd_count - 1) {
+            char *redir = strchr(cmds[i], '>');
+            if (redir) {
+                *redir = '\0';
+                char *file = redir + 1;
+                while (*file == ' ') file++;
+                clean_input(file);
+                
+                sys_create(file);
+                out_fd = sys_open(file, 0);
+            }
+        }
+        
+        clean_input(cmds[i]);
+        pids[i] = execute_command(cmds[i], last_in, out_fd);
+        
+        // Parent cleanup
+        if (last_in != 0) sys_close(last_in);
+        if (out_fd != 1) sys_close(out_fd);
+        
+        if (i < cmd_count - 1) {
+            last_in = pipefd[0];
+        }
+    }
+    
+    for (int i = 0; i < cmd_count; i++) {
+        if (pids[i] > 0) sys_wait(pids[i]);
+    }
+}
+
 int main()
 {
-    sys_print("BabsonOS Shell Loaded\n");
+    // Initialize standard file descriptors if they don't exist
+    // This ensures the shell itself doesn't use FDs 0, 1 for pipes
+    int dev_vga = sys_open("/dev/vga", 0);
+    if (dev_vga != -1) {
+        if (dev_vga != 0) {
+            sys_dup2(dev_vga, 0);
+            sys_dup2(dev_vga, 1);
+            sys_dup2(dev_vga, 2);
+            sys_close(dev_vga);
+        } else {
+            // Already 0
+            sys_dup2(0, 1);
+            sys_dup2(0, 2);
+        }
+    }
+
+    sys_print("BabsonOS Shell v2.1 (Stabilized)\n");
     sys_print("Type 'help' for commands\n");
 
     char buffer[256];
@@ -39,116 +147,23 @@ int main()
         if (buffer[0] == 0)
             continue;
 
-        // ---------------- BASIC ----------------
-        if (strcmp(buffer, "hello") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_print("Hello!\n");
-        }
-        else if (strcmp(buffer, "exit") == 0)
-        {
+        if (strcmp(buffer, "exit") == 0) {
             sys_exit();
-        }
-        else if (strcmp(buffer, "clear") == 0)
-        {
+        } else if (strcmp(buffer, "clear") == 0) {
             sys_clear();
-        }
-        else if (strncmp(buffer, "echo ", 5) == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            printf(buffer + 5);
-            printf("\n");
-        }
-
-        // ---------------- FILE SYSTEM ----------------
-        else if (strcmp(buffer, "ls") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_ls("");
-        }
-        else if (strncmp(buffer, "ls ", 3) == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_ls(buffer + 3);
-        }
-        else if (strncmp(buffer, "cat ", 4) == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_cat(buffer + 4);
-        }
-
-        // ---------------- PROCESS ----------------
-        else if (strcmp(buffer, "ps") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_ps();
-        }
-        else if (strncmp(buffer, "kill ", 5) == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_kill(atoi(buffer + 5));
-        }
-        else if (strncmp(buffer, "exec ", 5) == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_exec(buffer + 5);
-        }
-        else if (strcmp(buffer, "findpid") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_find_pid(0);
-        }
-
-        // ---------------- SYSTEM ----------------
-        else if (strcmp(buffer, "uptime") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_uptime();
-        }
-        else if (strcmp(buffer, "reboot") == 0)
-        {
+        } else if (strcmp(buffer, "reboot") == 0) {
             sys_reboot();
-        }
-        else if (strcmp(buffer, "free") == 0)
-        {
-            printf(buffer);
-            printf("\n");
+        } else if (strcmp(buffer, "ps") == 0) {
+            sys_ps();
+        } else if (strcmp(buffer, "uptime") == 0) {
+            sys_uptime();
+        } else if (strcmp(buffer, "free") == 0) {
             sys_free();
-        }
-        else if (strcmp(buffer, "heap") == 0)
-        {
-            printf(buffer);
-            printf("\n");
+        } else if (strcmp(buffer, "heap") == 0) {
             sys_heap();
-        }
-        else if (strcmp(buffer, "help") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_help();
-        }
-
-        // ---------------- SCHEDULER ----------------
-        else if (strcmp(buffer, "yield") == 0)
-        {
-            printf(buffer);
-            printf("\n");
-            sys_yield();
-        }
-
-        else
-        {
-            sys_print("Unknown command. Type 'help'\n");
+        } else {
+            run_pipeline(buffer);
         }
     }
+    return 0;
 }

@@ -1,3 +1,6 @@
+#ifndef UTIL_H
+#define UTIL_H
+
 #include "stdint.h"
 
 struct InterruptRegisters
@@ -20,3 +23,5 @@ int strcmp(const char *a, const char *b);
 char *strcpy(char *dest, const char *src);
 char *strchr(const char *s, int c);
 #define CEIL_DIV(a, b) (((a + b) - 1) / b)
+
+#endif

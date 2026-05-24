@@ -22,6 +22,9 @@ $USER_CC $CFLAGS -c user/libc/stdio.c -o user/build/stdio.o
 echo "[USER] Building string library..."
 $USER_CC $CFLAGS -c user/libc/string.c -o user/build/string.o
 
+echo "[USER] Building malloc library..."
+$USER_CC $CFLAGS -c user/libc/malloc.c -o user/build/malloc.o
+
 echo "[USER] Building stdlib library..."
 $USER_CC $CFLAGS -c user/libc/stdlib.c -o user/build/stdlib.o
 
@@ -38,6 +41,22 @@ $USER_LD -T user/linker.ld \
     user/build/stdio.o \
     user/build/init.o \
     user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- HELP ----------------
+echo "[USER] Building HELP..."
+$USER_CC $CFLAGS -c user/programs/help.c -o user/build/help.o
+
+echo "[USER] Linking HELP..."
+$USER_LD -T user/linker.ld \
+    -o initrd/help \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/help.o \
+    user/build/string.o \
+    user/build/malloc.o \
     user/build/stdlib.o
 
 # ---------------- SHELL ----------------
@@ -52,7 +71,37 @@ $USER_LD -T user/linker.ld \
     user/build/stdio.o \
     user/build/shell.o \
     user/build/string.o \
+    user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- LS ----------------
+echo "[USER] Building LS..."
+$USER_CC $CFLAGS -c user/programs/ls.c -o user/build/ls.o
+
+echo "[USER] Linking LS..."
+$USER_LD -T user/linker.ld \
+    -o initrd/ls \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/ls.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- CAT ----------------
+echo "[USER] Building CAT..."
+$USER_CC $CFLAGS -c user/programs/cat.c -o user/build/cat.o
+
+echo "[USER] Linking CAT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/cat \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/cat.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
 
 echo "[USER] Done."

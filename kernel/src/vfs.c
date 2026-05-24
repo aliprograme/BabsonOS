@@ -88,8 +88,7 @@ fs_node_t *vfs_lookup(const char *path) {
     if (!fs_root || !path) return NULL;
     if (path[0] != '/') return NULL;
 
-    if (path[1] == '\0') return fs_root;
-
+    fs_node_t *current = fs_root;
     char buffer[256];
     uint32_t path_len = strlen(path);
     if (path_len >= 256) return NULL;
@@ -97,20 +96,18 @@ fs_node_t *vfs_lookup(const char *path) {
     strcpy(buffer, path + 1);
 
     char *token = buffer;
-    char *next = strchr(buffer, '/');
-    if (next) *next = '\0';
-
-    fs_node_t *current = finddir_fs(fs_root, token);
-    
-    while (current && next) {
-        token = next + 1;
-        if (*token == '\0') break;
-
-        next = strchr(token, '/');
+    while (*token) {
+        char *next = strchr(token, '/');
         if (next) *next = '\0';
-        
-        fs_node_t *next_node = finddir_fs(current, token);
-        current = next_node;
+
+        if (*token != '\0') {
+            fs_node_t *next_node = finddir_fs(current, token);
+            if (!next_node) return NULL;
+            current = next_node;
+        }
+
+        if (!next) break;
+        token = next + 1;
     }
 
     return current;
@@ -145,9 +142,15 @@ int vfs_close_for_task(struct Task *task, int fd) {
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !task->fd_table[fd])
         return -1;
 
-    close_fs(task->fd_table[fd]->node);
-    kfree(task->fd_table[fd]);
-    task->fd_table[fd] = NULL;
+    File *f = task->fd_table[fd];
+    task->fd_table[fd] = NULL; // Clear first to prevent concurrent access issues
+    
+    f->ref_count--;
+    if (f->ref_count <= 0) {
+        close_fs(f->node);
+        kfree(f);
+    }
+    
     return 0;
 }
 

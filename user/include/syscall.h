@@ -25,6 +25,10 @@
 #define SYS_CLOSE      18
 #define SYS_WRITE      19
 #define SYS_READ_VFS   20
+#define SYS_FORK       21
+#define SYS_READDIR    22
+#define SYS_DUP2       23
+#define SYS_PIPE       24
 
 // ---------------- BASIC I/O ----------------
 void sys_print(const char* str);
@@ -41,9 +45,16 @@ int sys_open(const char* path, int flags);
 int sys_close(int fd);
 int sys_write(int fd, const void* buf, int size);
 int sys_read_vfs(int fd, void* buf, int size);
+int sys_readdir(int fd, void* dirent_buf, int index);
+int sys_dup2(int oldfd, int newfd);
+int sys_pipe(int pipefd[2]);
+void* sys_sbrk(int increment);
+int sys_mkdir(const char* path);
+int sys_create(const char* path);
 
 // ---------------- PROCESS ----------------
 int sys_exec(const char* path);
+int sys_fork();
 int sys_kill(int pid);
 int sys_find_pid(int pid);
 
