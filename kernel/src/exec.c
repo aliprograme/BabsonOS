@@ -64,6 +64,11 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
         argv[argc++] = token;
         while (*token && *token != ' ') token++;
     }
+
+    // for (int i = 0; i < argc; i++) {
+    //     printf("DEBUG: args%d = %s \n",i,argv[i]);
+    // }
+    
     if (argc == 0) return -1;
 
     // 2. Create NEW address space for the image
@@ -91,6 +96,7 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     char *stack_str_ptr = (char *)stack_virt_base + (PAGE_SIZE / 2);
     for (int i = 0; i < argc; i++) {
         strcpy(stack_str_ptr, argv[i]);
+        printf("DEBUG: args%d = %s \n",i,argv[i]);
         arg_addrs[i] = (uint32_t)stack_str_ptr;
         stack_str_ptr += strlen(argv[i]) + 1;
     }
@@ -100,7 +106,6 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     uint32_t argv_ptr = (uint32_t)ustack;
     *(--ustack) = argv_ptr;
     *(--ustack) = argc;
-    *(--ustack) = 0; // Dummy return
     uint32_t final_esp = (uint32_t)ustack;
 
     // 5. Commit changes to Task

@@ -22,110 +22,162 @@ static void clean_input(char *buf)
     }
 }
 
-static int execute_command(char *cmdline, int in_fd, int out_fd) {
+static int execute_command(char *cmdline, int in_fd, int out_fd)
+{
+    printf(cmdline);
+    printf("\n");
     int pid = sys_fork();
-    if (pid == 0) {
+    if (pid == 0)
+    {
         // Child
-        if (in_fd != 0) {
+        if (in_fd != 0)
+        {
             sys_dup2(in_fd, 0);
             sys_close(in_fd);
         }
-        if (out_fd != 1) {
+        if (out_fd != 1)
+        {
             sys_dup2(out_fd, 1);
             sys_close(out_fd);
         }
-        
+
         // Close all other FDs to be safe
-        for (int i = 3; i < 32; i++) sys_close(i);
-        
-        char full_path[256];
-        if (cmdline[0] == '/') {
-            strcpy(full_path, cmdline);
-        } else {
-            strcpy(full_path, "/tarfs/");
-            strcat(full_path, cmdline);
+        for (int i = 3; i < 32; i++)
+            sys_close(i);
+
+        char full_cmd[256];
+        char temp[256];
+
+        strcpy(temp, cmdline);
+
+        /* Split command and arguments */
+        char *args = strchr(temp, ' ');
+
+        if (args)
+        {
+            *args = '\0';
+            args++;
         }
-        
-        sys_exec(full_path);
+
+        /* temp now contains command only */
+
+        if (temp[0] == '/')
+        {
+            strcpy(full_cmd, temp);
+        }
+        else
+        {
+            strcpy(full_cmd, "/tarfs/");
+            strcat(full_cmd, temp);
+        }
+
+        /* Reattach arguments */
+        if (args)
+        {
+            strcat(full_cmd, " ");
+            strcat(full_cmd, args);
+        }
+
+        sys_exec(full_cmd);
         sys_print("Command not found\n");
         sys_exit();
     }
     return pid;
 }
 
-static void run_pipeline(char *buffer) {
+static void run_pipeline(char *buffer)
+{
     char *cmds[16];
     int cmd_count = 0;
-    
+
     char *token = buffer;
-    while (*token) {
-        while (*token == ' ') token++;
-        if (*token == '\0') break;
+    while (*token)
+    {
+        while (*token == ' ')
+            token++;
+        if (*token == '\0')
+            break;
         cmds[cmd_count++] = token;
         char *pipe = strchr(token, '|');
-        if (!pipe) break;
+        if (!pipe)
+            break;
         *pipe = '\0';
         token = pipe + 1;
     }
-    
+
     int last_in = 0;
     int pids[16];
-    
-    for (int i = 0; i < cmd_count; i++) {
+
+    for (int i = 0; i < cmd_count; i++)
+    {
         int pipefd[2] = {-1, -1};
         int out_fd = 1;
-        
-        if (i < cmd_count - 1) {
-            if (sys_pipe(pipefd) < 0) {
+
+        if (i < cmd_count - 1)
+        {
+            if (sys_pipe(pipefd) < 0)
+            {
                 sys_print("Pipe failed\n");
                 return;
             }
             out_fd = pipefd[1];
         }
-        
+
         // Handle redirection for the last command in pipeline
-        if (i == cmd_count - 1) {
+        if (i == cmd_count - 1)
+        {
             char *redir = strchr(cmds[i], '>');
-            if (redir) {
+            if (redir)
+            {
                 *redir = '\0';
                 char *file = redir + 1;
-                while (*file == ' ') file++;
+                while (*file == ' ')
+                    file++;
                 clean_input(file);
-                
+
                 sys_create(file);
                 out_fd = sys_open(file, 0);
             }
         }
-        
+
         clean_input(cmds[i]);
         pids[i] = execute_command(cmds[i], last_in, out_fd);
-        
+
         // Parent cleanup
-        if (last_in != 0) sys_close(last_in);
-        if (out_fd != 1) sys_close(out_fd);
-        
-        if (i < cmd_count - 1) {
+        if (last_in != 0)
+            sys_close(last_in);
+        if (out_fd != 1)
+            sys_close(out_fd);
+
+        if (i < cmd_count - 1)
+        {
             last_in = pipefd[0];
         }
     }
-    
-    for (int i = 0; i < cmd_count; i++) {
-        if (pids[i] > 0) sys_wait(pids[i]);
+
+    for (int i = 0; i < cmd_count; i++)
+    {
+        if (pids[i] > 0)
+            sys_wait(pids[i]);
     }
 }
 
 int main()
 {
-    // Initialize standard file descriptors if they don't exist
+    // Initialize standard file descriptors if they don't exist.
     // This ensures the shell itself doesn't use FDs 0, 1 for pipes
     int dev_vga = sys_open("/dev/vga", 0);
-    if (dev_vga != -1) {
-        if (dev_vga != 0) {
+    if (dev_vga != -1)
+    {
+        if (dev_vga != 0)
+        {
             sys_dup2(dev_vga, 0);
             sys_dup2(dev_vga, 1);
             sys_dup2(dev_vga, 2);
             sys_close(dev_vga);
-        } else {
+        }
+        else
+        {
             // Already 0
             sys_dup2(0, 1);
             sys_dup2(0, 2);
@@ -147,21 +199,36 @@ int main()
         if (buffer[0] == 0)
             continue;
 
-        if (strcmp(buffer, "exit") == 0) {
+        if (strcmp(buffer, "exit") == 0)
+        {
             sys_exit();
-        } else if (strcmp(buffer, "clear") == 0) {
+        }
+        else if (strcmp(buffer, "clear") == 0)
+        {
             sys_clear();
-        } else if (strcmp(buffer, "reboot") == 0) {
+        }
+        else if (strcmp(buffer, "reboot") == 0)
+        {
             sys_reboot();
-        } else if (strcmp(buffer, "ps") == 0) {
+        }
+        else if (strcmp(buffer, "ps") == 0)
+        {
             sys_ps();
-        } else if (strcmp(buffer, "uptime") == 0) {
+        }
+        else if (strcmp(buffer, "uptime") == 0)
+        {
             sys_uptime();
-        } else if (strcmp(buffer, "free") == 0) {
+        }
+        else if (strcmp(buffer, "free") == 0)
+        {
             sys_free();
-        } else if (strcmp(buffer, "heap") == 0) {
+        }
+        else if (strcmp(buffer, "heap") == 0)
+        {
             sys_heap();
-        } else {
+        }
+        else
+        {
             run_pipeline(buffer);
         }
     }

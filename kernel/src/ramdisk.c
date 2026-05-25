@@ -6,15 +6,15 @@
 #define RAMDISK_SIZE (256 * 1024) // 256 KB
 
 typedef struct ramdisk_file {
-    char name[128];
-    uint8_t *data;
-    uint32_t size;
-    uint32_t flags;
-    struct ramdisk_file *next;
+    char name[128]; //name of file 
+    uint8_t *data; //address of where the data starts in memory
+    uint32_t size; //size of file 
+    uint32_t flags; //flags
+    struct ramdisk_file *next; //next file in the ramdisk
 } ramdisk_file_t;
 
-static ramdisk_file_t *ramdisk_files = NULL;
-static fs_node_t *ram_root = NULL;
+static ramdisk_file_t *ramdisk_files = NULL; //declare firts ramdisk file as null
+static fs_node_t *ram_root = NULL; //the root of the ramdisk that will be mounted to the /
 
 static uint32_t ram_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     ramdisk_file_t *file = (ramdisk_file_t *)node->impl;

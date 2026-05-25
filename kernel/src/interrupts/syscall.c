@@ -207,6 +207,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_EXEC:
     {
         const char *cmdline = (const char *)regs->ebx;
+        // printf("DEBUG: command = %s \n",cmdline);
         if (exec_current_task(cmdline, regs) == 0) {
             return (uint32_t)regs;
         }
@@ -222,7 +223,9 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_FIND_PID:
     {
+        printf("hello im working \n");
         int pid = regs->ebx;
+        printf("%d \n", pid);
         regs->eax = sys_find_pid(pid);
         break;
     }
@@ -230,8 +233,11 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_OPEN:
     {
         const char *path = (const char *)regs->ebx;
+        // printf("path = %p \n",path);
         uint32_t flags = regs->ecx;
-        regs->eax = vfs_open(path, flags);
+        int fd = vfs_open(path, flags);
+        printf("FD = %d \n",fd);
+        regs->eax = fd;
         break;
     }
 
@@ -344,7 +350,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_CREATE:
     {
         const char *path = (const char *)regs->ebx;
-        // Manual comparison to avoid dependency issues in syscall.c
+        // Manual comparison to avoid dependency issues in syscall.c.
         bool is_tmp = (path[0] == '/' && path[1] == 't' && path[2] == 'm' && path[3] == 'p' && path[4] == '/');
         
         if (is_tmp) {

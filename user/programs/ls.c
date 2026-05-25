@@ -1,10 +1,11 @@
 #include "syscall.h"
 #include "stdio.h"
 #include "string.h"
-#include "vfs.h" // We need dirent struct
+#include "vfs.h"
 
 int main(int argc, char **argv)
 {
+    // char *path = "/tarfs";
     char *path = "/";
     if (argc > 1) {
         path = argv[1];
@@ -12,17 +13,17 @@ int main(int argc, char **argv)
 
     int fd = sys_open(path, 0);
     if (fd < 0) {
-        sys_print("ls: cannot open directory\n");
+        printf("ls: cannot open directory\n");
         return 1;
     }
 
     struct dirent de;
     int index = 0;
     while (sys_readdir(fd, &de, index++) == 1) {
-        sys_print(de.name);
-        sys_print("  ");
+        printf(de.name);
+        printf("  ");
     }
-    sys_print("\n");
+    printf("\n");
 
     sys_close(fd);
     return 0;

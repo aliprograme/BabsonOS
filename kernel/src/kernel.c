@@ -116,7 +116,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     printf("[HEAP]: Kernel heap initialized with 1 MiB storage.\n");
 
     // CRITICAL: Initialize the scheduler BEFORE any VFS calls,
-    // because VFS operations (like vfs_open) access currentTask->fd_table.
+    // because VFS operations (like vfs_open) access currentTask->fd_table..
     initScheduler();
 
     vfs_init();
@@ -143,6 +143,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     if (vga_fd != -1)
     {
         printf("[VFS]: /dev/vga opened as FD %d\n", vga_fd);
+        // vfs_write(vga_fd, "helloFD",7);
     }
 
     int *array = (int *)kcalloc(250, sizeof(int));

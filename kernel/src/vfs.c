@@ -4,6 +4,8 @@
 #include "stdio.h"
 #include "task.h"
 
+//.
+
 fs_node_t *fs_root = 0;
 
 static fs_node_t *root_nodes[16];
@@ -91,6 +93,7 @@ fs_node_t *vfs_lookup(const char *path) {
     fs_node_t *current = fs_root;
     char buffer[256];
     uint32_t path_len = strlen(path);
+    printf("DEBUG: path = %s \n", path);
     if (path_len >= 256) return NULL;
 
     strcpy(buffer, path + 1);
@@ -101,6 +104,8 @@ fs_node_t *vfs_lookup(const char *path) {
         if (next) *next = '\0';
 
         if (*token != '\0') {
+            printf("DEBUG: token= %s \n", token);
+            
             fs_node_t *next_node = finddir_fs(current, token);
             if (!next_node) return NULL;
             current = next_node;
@@ -128,9 +133,11 @@ int vfs_open(const char *path, uint32_t flags) {
     if (fd == -1) return -1;
 
     File *f = (File*)kmalloc(sizeof(File));
+    memset(f, 0, sizeof(File));
     f->node = node;
     f->offset = 0;
     f->flags = flags;
+    f->ref_count = 1;
     
     currentTask->fd_table[fd] = f;
     

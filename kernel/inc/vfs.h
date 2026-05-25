@@ -1,7 +1,7 @@
 #ifndef VFS_H                    // Include guard: prevents multiple inclusions of this header
 #define VFS_H                    // Define the guard macro to mark this file as included
 
-#include "stdint.h"               // Include fixed-width integer types (uint32_t, uint8_t, etc.)
+#include "stdint.h"               // Include fixed-width integer types (uint32_t, uint8_t, etc..)
 
 // --- Node Type Constants (bit flags for fs_node_t.flags) ---
 #define VFS_FILE      0x01       // Regular file: contains data that can be read/written
