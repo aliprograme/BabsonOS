@@ -223,9 +223,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_FIND_PID:
     {
-        printf("hello im working \n");
         int pid = regs->ebx;
-        printf("%d \n", pid);
+        printf("systemd finding PID %d \n", pid);
         regs->eax = sys_find_pid(pid);
         break;
     }

@@ -51,12 +51,12 @@ static int execute_command(char *cmdline, int in_fd, int out_fd)
         strcpy(temp, cmdline);
 
         /* Split command and arguments */
-        char *args = strchr(temp, ' ');
+        char *args = strchr(temp, ' '); // we find the address of the space that seprate command eg "ls /tarfs"
 
         if (args)
         {
-            *args = '\0';
-            args++;
+            *args = '\0'; //now we replace space with null terminator so it seperate the cmd now "["ls","tarfs"]"
+            args++; //args point to /tarfs
         }
 
         /* temp now contains command only */
@@ -87,26 +87,26 @@ static int execute_command(char *cmdline, int in_fd, int out_fd)
 
 static void run_pipeline(char *buffer)
 {
-    char *cmds[16];
-    int cmd_count = 0;
+    char *cmds[16]; // to store command tokens like ["ls","/tarfs"]
+    int cmd_count = 0; //count command 2
 
-    char *token = buffer;
+    char *token = buffer; //pointer to buffer 
     while (*token)
     {
-        while (*token == ' ')
+        while (*token == ' ') //we skip spaces 
             token++;
-        if (*token == '\0')
+        if (*token == '\0') //check if its the end of token 
             break;
-        cmds[cmd_count++] = token;
-        char *pipe = strchr(token, '|');
-        if (!pipe)
+        cmds[cmd_count++] = token; // this store the address of the first letter in the command like for ls /tarfs -----> is stores the address of the "l" 
+        char *pipe = strchr(token, '|'); //we look for the index if |
+        if (!pipe) //if its just a single command like "ls /tarfs" 
             break;
-        *pipe = '\0';
-        token = pipe + 1;
+        *pipe = '\0'; //else we replace the pipe | with a null terminator
+        token = pipe + 1; //we move to the command after the pipe eg "ls | grep" now the token point to "g"
     }
 
-    int last_in = 0;
-    int pids[16];
+    int last_in = 0; //
+    int pids[16]; // to store the pid of the amount of command we run using the pipe eg for "ls | grep" well have 2 pid cause "ls" is a process with pid and "grep" is another process
 
     for (int i = 0; i < cmd_count; i++)
     {
@@ -171,7 +171,7 @@ int main()
     {
         if (dev_vga != 0)
         {
-            sys_dup2(dev_vga, 0);
+            sys_dup2(dev_vga, 0); 
             sys_dup2(dev_vga, 1);
             sys_dup2(dev_vga, 2);
             sys_close(dev_vga);

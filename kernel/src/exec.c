@@ -54,8 +54,8 @@ static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
 
 int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     // 1. Parse Args
-    char buf[256];
-    strcpy(buf, cmdline);
+    char buf[256]; // this is currently in kernel stack 
+    strcpy(buf, cmdline); 
     char *argv[16]; int argc = 0;
     char *token = buf;
     while (*token && argc < 16) {
@@ -65,10 +65,6 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
         while (*token && *token != ' ') token++;
     }
 
-    // for (int i = 0; i < argc; i++) {
-    //     printf("DEBUG: args%d = %s \n",i,argv[i]);
-    // }
-    
     if (argc == 0) return -1;
 
     // 2. Create NEW address space for the image
@@ -96,7 +92,7 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     char *stack_str_ptr = (char *)stack_virt_base + (PAGE_SIZE / 2);
     for (int i = 0; i < argc; i++) {
         strcpy(stack_str_ptr, argv[i]);
-        printf("DEBUG: args%d = %s \n",i,argv[i]);
+        // printf("DEBUG: args%d = %s \n",i,argv[i]);
         arg_addrs[i] = (uint32_t)stack_str_ptr;
         stack_str_ptr += strlen(argv[i]) + 1;
     }

@@ -11,7 +11,7 @@ int main()
     {
         if (sys_find_pid(pid) == 0)
         {
-            sys_print("[INIT] shell died, restarting...\n");
+            sys_print("[INIT] shell died, restarting....\n");
             pid = sys_exec("/tarfs/shell");
         }
 

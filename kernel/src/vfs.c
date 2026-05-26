@@ -93,7 +93,7 @@ fs_node_t *vfs_lookup(const char *path) {
     fs_node_t *current = fs_root;
     char buffer[256];
     uint32_t path_len = strlen(path);
-    printf("DEBUG: path = %s \n", path);
+    // printf("DEBUG: path = %s \n", path);
     if (path_len >= 256) return NULL;
 
     strcpy(buffer, path + 1);
@@ -104,7 +104,7 @@ fs_node_t *vfs_lookup(const char *path) {
         if (next) *next = '\0';
 
         if (*token != '\0') {
-            printf("DEBUG: token= %s \n", token);
+            // printf("DEBUG: token= %s \n", token);
             
             fs_node_t *next_node = finddir_fs(current, token);
             if (!next_node) return NULL;

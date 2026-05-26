@@ -104,4 +104,19 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- CAT ----------------
+echo "[USER] Building echo..."
+$USER_CC $CFLAGS -c user/programs/echo.c -o user/build/echo.o
+
+echo "[USER] Linking CAT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/echo \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/echo.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 echo "[USER] Done."
