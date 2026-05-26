@@ -119,4 +119,19 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- GREP ----------------
+echo "[USER] Building GREP..."
+$USER_CC $CFLAGS -c user/programs/grep.c -o user/build/grep.o
+
+echo "[USER] Linking GREP..."
+$USER_LD -T user/linker.ld \
+    -o initrd/grep \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/grep.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 echo "[USER] Done."

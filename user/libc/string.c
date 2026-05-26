@@ -1,4 +1,5 @@
 #include "string.h"
+#include "stdlib.h"
 
 int strcmp(const char *s1, const char *s2)
 {
@@ -56,4 +57,26 @@ char *strchr(const char *s, int c)
             return 0;
     }
     return (char *)s;
+}
+
+char *strstr(const char *haystack, const char *needle)
+{
+    if (!*needle)
+        return (char *)haystack;
+    for (; *haystack; haystack++)
+    {
+        if (*haystack == *needle)
+        {
+            const char *h = haystack;
+            const char *n = needle;
+            while (*h && *n && *h == *n)
+            {
+                h++;
+                n++;
+            }
+            if (!*n)
+                return (char *)haystack;
+        }
+    }
+    return ((void*)0);
 }
