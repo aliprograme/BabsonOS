@@ -136,6 +136,9 @@ void *createUserTaskWithPageDir(
     *(--stack) = 0; // esi
     *(--stack) = 0; // edi
 
+    *(--stack) = 0x23; // GS
+    *(--stack) = 0x23; // FS
+    *(--stack) = 0x23; // ES
     *(--stack) = 0x23; // DS
 
     newTask->esp = (uint32_t)stack;

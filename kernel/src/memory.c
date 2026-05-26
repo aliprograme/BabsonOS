@@ -51,9 +51,10 @@ uint32_t* memGetCurrentPageDir(){
 }
 
 void memChangePageDir(uint32_t* pd){
-    uint32_t pd_phys = ((uint32_t)pd) - KERNEL_START; // Convert the virtual address of the new page directory to a physical address by subtracting the KERNEL_START offset. Since our kernel is mapped into the higher half of the address space, we need to remove this offset to get the correct physical address that we can load into the CR3 register. This allows us to switch to the new page directory by providing the CPU with the correct physical address.
-
-    asm volatile("mov %0, %%cr3" :: "r"(pd_phys) : "memory"); // Use inline assembly to load the new page directory's physical address into the CR3 register. The "mov %0, %%cr3" instruction moves the value of pd_phys into the CR3 register, which tells the CPU to switch to the new page directory for address translation. The ":: "r"(pd_phys)" syntax tells the compiler that we are using pd_phys as an input operand, and ": "memory"" indicates that this operation may have side effects on memory, preventing certain compiler optimizations that could interfere with our memory management operations. This allows us to effectively change the active page directory and update the CPU's view of virtual memory.
+    uint32_t pd_phys = ((uint32_t)pd) - KERNEL_START; 
+    asm volatile("mov %0, %%cr3\n\t"
+                 "mov %%cr3, %%eax\n\t"
+                 "mov %%eax, %%cr3" :: "r"(pd_phys) : "eax", "memory");
 }
 
 uint32_t memGetPageDirPhys(uint32_t* dir)
@@ -148,6 +149,7 @@ void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags){
             kernel_pagedir[pdIndex] = pageDir[pdIndex];
             syncPageDirs();
         }
+        // printf("DEBUG: Allocated PT for vaddr 0x%x at PDE 0x%x\n", virtualAddr, pageDir[pdIndex]);
     } else {
         // Ensure the USER flag is set on the directory entry if requested
         if (flags & PAGE_FLAG_USER) {
@@ -156,6 +158,7 @@ void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags){
     }
 
     pt[ptIndex] = physAddr | PAGE_FLAG_PRESENT | flags;
+    // printf("DEBUG: Map vaddr 0x%x to paddr 0x%x (PDE: 0x%x, PTE: 0x%x)\n", virtualAddr, physAddr, pageDir[pdIndex], pt[ptIndex]);
     mem_num_vpages++;
     invalidate(virtualAddr);
 }

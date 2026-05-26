@@ -39,8 +39,10 @@ static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
         if (phdr[i].type != PT_LOAD) continue;
         uint32_t vaddr = align_down(phdr[i].vaddr);
         uint32_t mem_end = align_up(phdr[i].vaddr + phdr[i].memsz);
+        // printf("DEBUG: Mapping segment at vaddr 0x%x (size 0x%x)\n", phdr[i].vaddr, phdr[i].memsz);
         for (uint32_t addr = vaddr; addr < mem_end; addr += PAGE_SIZE) {
             uint32_t phys = pmmAllocPageFrame();
+            // printf("DEBUG: Mapping vaddr 0x%x to paddr 0x%x\n", addr, phys);
             memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
         }
         memcpy((void*)phdr[i].vaddr, elf + phdr[i].offset, phdr[i].filesz);
@@ -80,38 +82,51 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
         memFreePageDir(new_pd);
         return -1;
     }
+    
 
     // 4. Setup Stack & Args in new space
     uint32_t stack_phys = pmmAllocPageFrame();
-    uint32_t stack_virt_base = 0xBFFFE000;
-    uint32_t stack_top = stack_virt_base + PAGE_SIZE;
+    uint32_t stack_virt_base = 0xBFFF0000;
+    uint32_t stack_top = stack_virt_base + PAGE_SIZE; // 0xBFFF1000
     memMapPage(stack_virt_base, stack_phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
 
     uint32_t *ustack = (uint32_t *)stack_top;
     uint32_t arg_addrs[16];
-    char *stack_str_ptr = (char *)stack_virt_base + (PAGE_SIZE / 2);
+    char *stack_str_ptr = (char *)stack_virt_base + 0x400; // Strings in middle
     for (int i = 0; i < argc; i++) {
         strcpy(stack_str_ptr, argv[i]);
-        // printf("DEBUG: args%d = %s \n",i,argv[i]);
         arg_addrs[i] = (uint32_t)stack_str_ptr;
         stack_str_ptr += strlen(argv[i]) + 1;
     }
+
     ustack -= (argc + 1);
     for (int i = 0; i < argc; i++) ustack[i] = arg_addrs[i];
     ustack[argc] = 0;
+    
     uint32_t argv_ptr = (uint32_t)ustack;
     *(--ustack) = argv_ptr;
-    *(--ustack) = argc;
+    *(--ustack) = (uint32_t)argc;
+    
     uint32_t final_esp = (uint32_t)ustack;
+
+    // printf("DEBUG: entry=0x%x, final_esp=0x%x\n", entry, final_esp);
 
     // 5. Commit changes to Task
     currentTask->pageDirectory = (uint32_t)new_pd;
     currentTask->heap_end = 0x40000000;
-    
+
     // 6. Update interrupt registers for return to userland
     regs->eip = entry;
     regs->useresp = final_esp;
+    regs->cs = 0x1B;
+    regs->ds = 0x23;
+    regs->es = 0x23;
+    regs->fs = 0x23;
+    regs->gs = 0x23;
+    regs->ss = 0x23;
     regs->eax = 0; // Child sees 0
+
+
 
     // 7. Cleanup OLD address space
     // CRITICAL: We are now running on new PD, so we can free old PD safely
@@ -139,8 +154,20 @@ int run_program(const char *filename) {
     uint32_t stack_virt = 0xBFFFE000;
     memMapPage(stack_virt, stack_phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
     
+    // --- FIX: Setup dummy argc and argv for _start ---
+    // Since we are currently switched into the new 'pd', 
+    // stack_virt (0xBFFFE000) is directly writable by the kernel!
+    uint32_t *ustack = (uint32_t *)(stack_virt + 4096);
+    
+    *(--ustack) = 0; // argv = NULL (at 0xBFFFFFFC)
+    *(--ustack) = 0; // argc = 0    (at 0xBFFFFFF8)
+    
+    // ustack now points to 0xBFFFF000 - 8 = 0xBFFFEFF8
+    uint32_t final_user_esp = (uint32_t)ustack;
+
     memChangePageDir(old_pd);
     
-    Task *t = createUserTaskWithPageDir((void(*)(void))entry, pd, stack_virt + 4096);
+    // Pass the calculated safe stack pointer that contains our arguments
+    Task *t = createUserTaskWithPageDir((void(*)(void))entry, pd, final_user_esp);
     return t ? t->id : 0;
 }

@@ -1,25 +1,24 @@
 #include "syscall.h"
-#include "stdio.h"
+#include "stdlib.h"
+#include "string.h"
 
 int main(int argc, char **argv)
 {
-    if (argc < 2)
-    {
-        printf("\n");
-        return 0;
-    }
-
+    // We start at i = 1 to skip the program name (argv[0], which is usually "/tarfs/echo")
     for (int i = 1; i < argc; i++)
     {
-        printf(argv[i]);
-
-        if (i != argc - 1)
+        // Print the current argument string
+        sys_write(1, argv[i], strlen(argv[i]));
+        
+        // If this isn't the last argument, print a spacing character between words
+        if (i < argc - 1)
         {
-            printf(" ");
+            sys_write(1, " ", 1);
         }
     }
-
-    printf("\n");
-
+    
+    // Print a trailing newline at the end of the line
+    sys_write(1, "\n", 1);
+    
     return 0;
 }

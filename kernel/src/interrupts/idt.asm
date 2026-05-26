@@ -88,8 +88,10 @@ IRQ  15,    47
 extern isr_handler
 isr_common_stub:
     pusha                    ; Pushes edi, esi, ebp, esp, ebx, edx, ecx, eax.
-    mov eax, ds
-    push eax                 ; Save DS
+    push ds
+    push es
+    push fs
+    push gs                  ; Save all segment registers
 
     mov ax, 0x10             ; Load Kernel Data Segment
     mov ds, ax
@@ -100,16 +102,12 @@ isr_common_stub:
     push esp                 ; Pass pointer to stack frame configuration
     call isr_handler
     
-    ; --- THE SYSCALL/MULTITASKING FIX ---
-    ; Just like irq_handler, we make sure we don't drop context 
-    ; when task switching is running concurrently.
     mov esp, eax              
 
-    pop eax                  ; Restore DS
-    mov ds, ax
-    mov es, ax
-    mov fs, ax
-    mov gs, ax
+    pop gs
+    pop fs
+    pop es
+    pop ds                   ; Restore all segment registers
 
     popa                     ; Restore general purpose registers
     add esp, 8               ; Clean up error code and int_no
@@ -119,8 +117,10 @@ isr_common_stub:
 extern irq_handler
 irq_common_stub:
     pusha                    ; Pushes edi, esi, ebp, esp, ebx, edx, ecx, eax
-    mov eax, ds
-    push eax                 ; Save DS
+    push ds
+    push es
+    push fs
+    push gs                  ; Save all segment registers
 
     mov ax, 0x10             ; Load Kernel Data Segment
     mov ds, ax
@@ -131,16 +131,12 @@ irq_common_stub:
     push esp                 ; Pass pointer to stack frame configuration
     call irq_handler
     
-    ; --- THE MULTITASKING FIX ---
-    ; irq_handler returns the target task's stack pointer in EAX.
-    ; We switch our stack pointer to point to it right here!
     mov esp, eax             
 
-    pop eax                  ; Now this pops the DS of the INCOMING task
-    mov ds, ax
-    mov es, ax
-    mov fs, ax
-    mov gs, ax
+    pop gs
+    pop fs
+    pop es
+    pop ds                   ; Restore all segment registers
 
     popa                     ; Restore general purpose registers for the new task
     add esp, 8               ; Clean up error code and int_no

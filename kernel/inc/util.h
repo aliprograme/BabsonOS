@@ -5,7 +5,7 @@
 
 struct InterruptRegisters
 {
-    uint32_t ds;                                     // Saved DS
+    uint32_t ds, es, fs, gs;                          // Saved Segment Registers
     uint32_t edi, esi, ebp, esp, ebx, edx, ecx, eax; // Pushed by pusha
     uint32_t int_no, err_code;                       // Pushed by Macro
     uint32_t eip, cs, eflags, useresp, ss;           // Pushed by CPU

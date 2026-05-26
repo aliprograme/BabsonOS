@@ -188,13 +188,14 @@ sys_close:
 
 ; ---------------- WRITE ----------------
 sys_write:
-    mov eax, SYS_WRITE
-    mov ebx, [esp + 4]
-    mov ecx, [esp + 8]
-    mov edx, [esp + 12]
+    push ebx             ; Save the original EBX value (offsets shift by +4)
+    mov eax, SYS_WRITE   
+    mov ebx, [esp + 8]   ; Was [esp + 4], shifted due to push ebx
+    mov ecx, [esp + 12]  ; Was [esp + 8]
+    mov edx, [esp + 16]  ; Was [esp + 12]
     int 0x80
+    pop ebx              ; Restore original EBX safely
     ret
-
 ; ---------------- READ VFS ----------------
 sys_read_vfs:
     mov eax, SYS_READ_VFS
