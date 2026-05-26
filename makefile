@@ -39,7 +39,8 @@ shell.o \
 memory.o kmalloc.o \
 tarfs.o \
 task.o exec.o \
-rtc.o vfs.o dev.o syscall.o pipe.o ramdisk.o
+rtc.o vfs.o dev.o syscall.o \
+pipe.o ramdisk.o keyboard_buffer.o
 
 # =========================
 # DEFAULT TARGET
@@ -83,6 +84,7 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/interrupts/syscall.c -o syscall.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/pipe.c -o pipe.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ramdisk.c -o ramdisk.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/keyboard_buffer.c -o keyboard_buffer.o
 	
 # =========================
 # ASM (BOOT CODE)

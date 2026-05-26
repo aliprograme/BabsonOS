@@ -166,7 +166,7 @@ int main()
 {
     // Initialize standard file descriptors if they don't exist.
     // This ensures the shell itself doesn't use FDs 0, 1 for pipes
-    int dev_vga = sys_open("/dev/vga", 0);
+    int dev_vga = sys_open("/dev/console", 0);
     if (dev_vga != -1)
     {
         if (dev_vga != 0)
@@ -192,7 +192,7 @@ int main()
     while (1)
     {
         sys_print("> ");
-        sys_read(buffer, 256);
+        sys_read(0, buffer, 256);
 
         clean_input(buffer);
 

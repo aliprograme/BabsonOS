@@ -35,7 +35,7 @@ void sys_print(const char* str);
 void sys_clear();
 void sys_exit();
 
-int sys_read(char* buf, int size);
+int sys_read(int fd, char* buf, int size);
 
 // ---------------- FILE / VFS ----------------
 int sys_ls(const char* path);

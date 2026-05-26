@@ -41,33 +41,46 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         start_line = line;
         break;
 
+        // case SYS_READ:
+        // {
+        //     char *buffer_dest = (char *)regs->ebx;
+        //     uint32_t max_len = regs->ecx;
+
+        //     while (!line_ready)
+        //     {
+        //         __asm__ volatile("sti; hlt; cli");
+        //     }
+
+        //     char *kernel_buffer = get_input_buffer();
+
+        //     uint32_t i = 0;
+
+        //     while (i < max_len - 1 && kernel_buffer[i] != '\0')
+        //     {
+        //         buffer_dest[i] = kernel_buffer[i];
+        //         i++;
+        //     }
+
+        //     buffer_dest[i] = '\0'; // 🔥 GUARANTEE NULL TERMINATION
+
+        //     clear_input_buffer();
+        //     line_ready = false;
+        //     start_line = line;
+
+        //     redraw_line();
+        //     break;
+        // }
+
     case SYS_READ:
     {
-        char *buffer_dest = (char *)regs->ebx;
-        uint32_t max_len = regs->ecx;
+        int fd = regs->ebx;
 
-        while (!line_ready)
-        {
-            __asm__ volatile("sti; hlt; cli");
-        }
+        uint8_t *buffer = (uint8_t *)regs->ecx;
 
-        char *kernel_buffer = get_input_buffer();
+        uint32_t size = regs->edx;
 
-        uint32_t i = 0;
+        regs->eax = vfs_read(fd, buffer, size);
 
-        while (i < max_len - 1 && kernel_buffer[i] != '\0')
-        {
-            buffer_dest[i] = kernel_buffer[i];
-            i++;
-        }
-
-        buffer_dest[i] = '\0'; // 🔥 GUARANTEE NULL TERMINATION
-
-        clear_input_buffer();
-        line_ready = false;
-        start_line = line;
-
-        redraw_line();
         break;
     }
 
@@ -208,7 +221,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         const char *cmdline = (const char *)regs->ebx;
         // printf("DEBUG: command = %s \n",cmdline);
-        if (exec_current_task(cmdline, regs) == 0) {
+        if (exec_current_task(cmdline, regs) == 0)
+        {
             return (uint32_t)regs;
         }
         regs->eax = -1;
@@ -235,7 +249,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         // printf("path = %p \n",path);
         uint32_t flags = regs->ecx;
         int fd = vfs_open(path, flags);
-        printf("FD = %d \n",fd);
+        printf("FD = %d \n", fd);
         regs->eax = fd;
         break;
     }
@@ -270,17 +284,21 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         int fd = regs->ebx;
         struct dirent *user_de = (struct dirent *)regs->ecx;
         int index = regs->edx;
-        
-        if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[fd]) {
+
+        if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[fd])
+        {
             regs->eax = -1;
             break;
         }
-        
+
         struct dirent *de = readdir_fs(currentTask->fd_table[fd]->node, index);
-        if (de) {
+        if (de)
+        {
             memcpy(user_de, de, sizeof(struct dirent));
             regs->eax = 1;
-        } else {
+        }
+        else
+        {
             regs->eax = 0;
         }
         break;
@@ -290,25 +308,29 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     {
         int oldfd = regs->ebx;
         int newfd = regs->ecx;
-        
-        if (oldfd < 0 || oldfd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[oldfd]) {
+
+        if (oldfd < 0 || oldfd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[oldfd])
+        {
             regs->eax = -1;
             break;
         }
-        if (newfd < 0 || newfd >= MAX_FILES_PER_PROCESS) {
+        if (newfd < 0 || newfd >= MAX_FILES_PER_PROCESS)
+        {
             regs->eax = -1;
             break;
         }
 
-        if (newfd == oldfd) {
+        if (newfd == oldfd)
+        {
             regs->eax = newfd;
             break;
         }
-        
-        if (currentTask->fd_table[newfd]) {
+
+        if (currentTask->fd_table[newfd])
+        {
             vfs_close(newfd);
         }
-        
+
         currentTask->fd_table[newfd] = currentTask->fd_table[oldfd];
         currentTask->fd_table[newfd]->ref_count++;
         regs->eax = newfd;
@@ -331,16 +353,18 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         uint32_t old_heap_end = currentTask->heap_end;
         uint32_t new_heap_end = old_heap_end + increment;
 
-        if (increment > 0) {
+        if (increment > 0)
+        {
             // Allocate new pages if needed
             uint32_t start_page = (old_heap_end + 4095) & ~4095;
             uint32_t end_page = (new_heap_end + 4095) & ~4095;
-            for (uint32_t addr = start_page; addr < end_page; addr += 4096) {
+            for (uint32_t addr = start_page; addr < end_page; addr += 4096)
+            {
                 uint32_t phys = pmmAllocPageFrame();
                 memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
             }
         }
-        
+
         currentTask->heap_end = new_heap_end;
         regs->eax = old_heap_end;
         break;
@@ -351,10 +375,13 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         const char *path = (const char *)regs->ebx;
         // Manual comparison to avoid dependency issues in syscall.c.
         bool is_tmp = (path[0] == '/' && path[1] == 't' && path[2] == 'm' && path[3] == 'p' && path[4] == '/');
-        
-        if (is_tmp) {
+
+        if (is_tmp)
+        {
             regs->eax = ramdisk_create(path + 5);
-        } else {
+        }
+        else
+        {
             regs->eax = -1;
         }
         break;

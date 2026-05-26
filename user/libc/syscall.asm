@@ -82,8 +82,9 @@ sys_exit:
 ; ---------------- READ ----------------
 sys_read:
     mov eax, SYS_READ
-    mov ebx, [esp + 4]
-    mov ecx, [esp + 8]
+    mov ebx, [esp + 4]   ; fd
+    mov ecx, [esp + 8]   ; buffer
+    mov edx, [esp + 12]  ; size
     int 0x80
     ret
 

@@ -6,7 +6,7 @@
 #include "vga.h"
 #include "input.h"
 #include "shell.h"
-
+#include "keyboard_buffer.h"
 
 extern int start_line;
 
@@ -73,10 +73,10 @@ volatile bool line_ready = false;
 
 void keyboardHandler(struct InterruptRegisters *regs)
 {
-    uint8_t scancode = inPortB(0x60); 
+    uint8_t scancode = inPortB(0x60);
 
-    bool released = scancode & 0x80; 
-    uint8_t key = scancode & 0x7F; 
+    bool released = scancode & 0x80;
+    uint8_t key = scancode & 0x7F;
 
     if (scancode == 0xE0)
     {
@@ -90,9 +90,15 @@ void keyboardHandler(struct InterruptRegisters *regs)
         {
             switch (key)
             {
-            case 0x4B: move_cursor_left(); break;
-            case 0x4D: move_cursor_right(); break;
-            case 0x53: delete_char_at(); break;
+            case 0x4B:
+                move_cursor_left();
+                break;
+            case 0x4D:
+                move_cursor_right();
+                break;
+            case 0x53:
+                delete_char_at();
+                break;
             }
         }
         extended = false;
@@ -117,18 +123,28 @@ void keyboardHandler(struct InterruptRegisters *regs)
     case 0x0E:
         delete_char_before();
         break;
-    case 0x1C: // ENTER
+    // case 0x1C: // ENTER
+    // {
+    //     // char *cmd = get_input_buffer();
+    //     // process_command(cmd);
+    //     // clear_input_buffer();
+
+    //     // // IMPORTANT: Record the new line position after the command output
+    //     // // so the next redraw_line knows where to start drawing the prompt.
+    //     // start_line = line;
+
+    //     // redraw_line();
+    //     line_ready = true;
+    //     break;
+    // }
+    case 0x1C:
     {
-        // char *cmd = get_input_buffer();
-        // process_command(cmd);
-        // clear_input_buffer();
+        insert_char('\n');
 
-        // // IMPORTANT: Record the new line position after the command output
-        // // so the next redraw_line knows where to start drawing the prompt.
-        // start_line = line;
+        keyboard_buffer_add('\n');
 
-        // redraw_line();
-        line_ready = true;
+        putc('\n');
+
         break;
     }
 
@@ -140,7 +156,13 @@ void keyboardHandler(struct InterruptRegisters *regs)
 
         if (ch >= 32 && ch < 127)
         {
+            // insert_char((char)ch);
+            // redraw_line();
+
             insert_char((char)ch);
+
+            keyboard_buffer_add((char)ch);
+
             redraw_line();
         }
         break;
