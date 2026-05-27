@@ -34,11 +34,21 @@ char inPortB(uint16_t port)
 }
 
 // The Missing Piece: Read a stream of 16-bit words from an I/O port into memory
-void inPortw(uint16_t port, void *addr, uint32_t count) {
-    __asm__ volatile("rep insw" 
-                     : "+D"(addr), "+c"(count) 
-                     : "d"(port) 
-                     : "memory");
+// void inPortw(uint16_t port, void *addr, uint32_t count) {
+//     __asm__ volatile("rep insw" 
+//                      : "+D"(addr), "+c"(count) 
+//                      : "d"(port) 
+//                      : "memory");
+// }
+
+uint16_t inPortW(uint16_t port) {
+    uint16_t result;
+    __asm__ __volatile__("inw %1, %0" : "=a"(result) : "Nd"(port));
+    return result;
+}
+
+void outPortW(uint16_t port, uint16_t value) {
+    __asm__ __volatile__("outw %0, %1" : : "a"(value), "Nd"(port));
 }
 
 int atoi(const char *str)
@@ -85,6 +95,7 @@ char *strcpy(char *dest, const char *src)
 }
 
 char *strchr(const char *s, int c)
+
 {
     while (*s != (char)c)
     {
@@ -93,4 +104,46 @@ char *strchr(const char *s, int c)
         s++;
     }
     return (char *)s;
+}
+
+char *strncpy(char *dest, const char *src, size_t n)
+{
+    size_t i;
+
+    for (i = 0; i < n && src[i]; i++)
+        dest[i] = src[i];
+
+    for (; i < n; i++)
+        dest[i] = '\0';
+
+    return dest;
+}
+
+char *strtok(char *str, const char *delim)
+{
+    static char *next;
+
+    if (str)
+        next = str;
+
+    if (!next)
+        return NULL;
+
+    while (*next && strchr(delim, *next))
+        next++;
+
+    if (!*next)
+        return NULL;
+
+    char *start = next;
+
+    while (*next && !strchr(delim, *next))
+        next++;
+
+    if (*next) {
+        *next = '\0';
+        next++;
+    }
+
+    return start;
 }

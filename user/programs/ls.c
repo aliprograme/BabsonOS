@@ -1,3 +1,4 @@
+// userland ls.c
 #include "syscall.h"
 #include "stdio.h"
 #include "string.h"
@@ -18,6 +19,7 @@ int main(int argc, char **argv)
     }
 
     struct dirent de;
+    memset(&de, 0, sizeof(struct dirent)); // Clear it
     int index = 0;
     while (sys_readdir(fd, &de, index++) == 1) {
         printf(de.name);

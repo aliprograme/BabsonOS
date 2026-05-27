@@ -17,7 +17,7 @@ bool block_register(block_device_t *dev)
 
 block_device_t *block_get(const char *name)
 {
-    for (int i = 0; i < device_count; i++)
+    for (uint32_t i = 0; i < device_count; i++)
     {
         if (strcmp(devices[i]->name, name) == 0)
             return devices[i];
@@ -40,4 +40,8 @@ bool block_write(block_device_t *dev,uint32_t lba,uint32_t sector_count,uint8_t 
         return false;
 
     return dev->write(dev, lba,sector_count, buffer);
+}
+
+uint32_t block_device_count(void) {
+    return device_count;
 }

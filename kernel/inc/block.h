@@ -34,16 +34,12 @@ bool block_register(block_device_t *dev);
 
 block_device_t *block_get(const char *name);
 
-bool block_read(
-    block_device_t *dev,
-    uint32_t lba,
-    uint32_t sector_count,
-    uint8_t *buffer);
+bool block_read(block_device_t *dev,uint32_t lba,uint32_t sector_count,uint8_t *buffer);
 
-bool block_write(
-    block_device_t *dev,
-    uint32_t lba,
-    uint32_t sector_count,
-    uint8_t *buffer);
+bool block_write(block_device_t *dev,uint32_t lba,uint32_t sector_count,uint8_t *buffer);
+
+uint32_t block_device_count(void);
+
+
 
 #endif

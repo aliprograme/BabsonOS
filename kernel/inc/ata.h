@@ -3,6 +3,7 @@
 
 #include "stdint.h"
 
+/* Legacy port definitions */
 #define ATA_DATA        0x1F0
 #define ATA_FEATURES    0x1F1
 #define ATA_SECTOR_CNT  0x1F2
@@ -17,12 +18,16 @@
 #define ATA_STATUS_BSY  0x80
 #define ATA_STATUS_DRQ  0x08
 
+/* forward declaration */
 struct block_device;
 
 typedef struct block_device block_device_t;
 
+/* Legacy API (kept for compatibility) */
 int ata_read_sectors(uint32_t lba, uint8_t sector_count, uint8_t *target_buffer);
 void ata_init();
 block_device_t *ata_get_device();
+
+/* New block-device based API is preferred - see block.h */
 
 #endif

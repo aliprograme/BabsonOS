@@ -41,36 +41,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         start_line = line;
         break;
 
-        // case SYS_READ:
-        // {
-        //     char *buffer_dest = (char *)regs->ebx;
-        //     uint32_t max_len = regs->ecx;
-
-        //     while (!line_ready)
-        //     {
-        //         __asm__ volatile("sti; hlt; cli");
-        //     }
-
-        //     char *kernel_buffer = get_input_buffer();
-
-        //     uint32_t i = 0;
-
-        //     while (i < max_len - 1 && kernel_buffer[i] != '\0')
-        //     {
-        //         buffer_dest[i] = kernel_buffer[i];
-        //         i++;
-        //     }
-
-        //     buffer_dest[i] = '\0'; // 🔥 GUARANTEE NULL TERMINATION
-
-        //     clear_input_buffer();
-        //     line_ready = false;
-        //     start_line = line;
-
-        //     redraw_line();
-        //     break;
-        // }
-
     case SYS_READ:
     {
         int fd = regs->ebx;
