@@ -37,6 +37,7 @@ uint32_t keyboard_buffer_read(char *out, uint32_t max)
 
     out[i] = '\0';
 
+    memset(keyboard_buffer, 0, sizeof(keyboard_buffer));
     keyboard_index = 0;
     keyboard_buffer[0] = '\0';
     keyboard_line_ready = false;

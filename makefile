@@ -4,6 +4,7 @@
 INC_DIR = ./kernel/inc
 SRC_DIR = ./kernel/src
 BUILD_DIR = ./build
+USER_DIR = ./user
 
 # =========================
 # TOOLCHAIN
@@ -38,20 +39,24 @@ keyboard.o input.o \
 shell.o \
 memory.o kmalloc.o \
 tarfs.o \
-task.o exec.o \
-rtc.o vfs.o dev.o syscall.o \
-pipe.o ramdisk.o keyboard_buffer.o
+task.o \
+exec.o \
+rtc.o \
+vfs.o dev.o syscall.o \
+pipe.o ramdisk.o keyboard_buffer.o \
+ata.o block.o ext2.o ext2_vfs.o
 
 # =========================
 # DEFAULT TARGET
 # =========================
-all: clean kernel boot link image
+all: clean kernel boot link image disk_image copy_programs
 
 # =========================
 # CLEAN
 # =========================
 clean:
-	rm -rf *.o kernel.iso $(BUILD_DIR)
+	rm -rf *.o kernel.iso $(BUILD_DIR) $(USER_DIR)/*.o
+# 	rm -rf *.o kernel.iso $(BUILD_DIR) disk.img $(USER_DIR)/*.o
 
 # =========================
 # CREATE BUILD DIR
@@ -85,7 +90,12 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/pipe.c -o pipe.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ramdisk.c -o ramdisk.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/keyboard_buffer.c -o keyboard_buffer.o
-	
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/ata.c -o ata.o
+# 	$(CC) $(CFLAGS) -c $(SRC_DIR)/fat16.c -o fat16.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/block.c -o block.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2.c -o ext2.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2_vfs.c -o ext2_vfs.o
+
 # =========================
 # ASM (BOOT CODE)
 # =========================
@@ -107,9 +117,58 @@ link: prepare
 image:
 	cp $(BUILD_DIR)/kernel babson/boot/kernel
 	grub-mkrescue -o kernel.iso babson/
-	rm *.o
+	rm -f *.o
 
 # =========================
-# PHONY
+# DISK IMAGE (FAT16)
 # =========================
-.PHONY: all clean boot kernel link image prepare
+disk_image:
+	@echo "Creating 10MB raw disk image..."
+# 	dd if=/dev/zero of=disk.img bs=1M count=10
+# 	@echo "Formatting EXT2 filesystem..."
+# 	mkfs.ext2 -F disk.img
+
+# =========================
+# COPY PROGRAMS INTO DISK
+# =========================
+copy_programs: disk_image
+	@echo "Mounting disk image..."
+# 	mkdir -p ./mnt
+# 	sudo mount -o loop disk.img ./mnt
+
+# 	@echo "Copying user programs..."
+# 	sudo cp ./initrd/shell ./mnt/shell.bin
+# 	sudo cp ./initrd/ls ./mnt/ls.bin
+# 	sudo cp ./initrd/echo ./mnt/echo.bin
+# 	sudo cp ./initrd/grep ./mnt/grep.bin
+# 	sudo cp ./initrd/help ./mnt/help.bin
+# 	sudo cp ./initrd/init ./mnt/init.bin
+
+# 	@echo "Unmounting safely..."
+# 	sudo umount ./mnt
+# 	rm -rf ./mnt
+
+# 	@echo "Disk ready."
+
+# copy_programs: disk_image
+# 	@echo "Copying files into FAT image (no mount)..."
+
+# 	mcopy -i disk.img ./initrd/shell ::/shell.bin
+# 	mcopy -i disk.img ./initrd/ls ::/ls.bin
+# 	mcopy -i disk.img ./initrd/echo ::/echo.bin
+# 	mcopy -i disk.img ./initrd/grep ::/grep.bin
+# 	mcopy -i disk.img ./initrd/help ::/help.bin
+# 	mcopy -i disk.img ./initrd/init ::/init.bin
+
+# 	@echo "Done."
+
+# =========================
+# RUN
+# =========================
+run:
+	qemu-system-i386 \
+	-cdrom kernel.iso \
+	-drive file=disk.img,format=raw,if=ide \
+	-boot order=d
+
+.PHONY: all clean boot kernel link image prepare disk_image copy_programs run

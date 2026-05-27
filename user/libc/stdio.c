@@ -19,3 +19,4 @@ void puts(const char* str)
     sys_write(1, str, strlen(str));
     putc('\n');
 }
+

@@ -1,5 +1,6 @@
 #include "string.h"
 #include "stdlib.h"
+#include "stdint.h"
 
 int strcmp(const char *s1, const char *s2)
 {
@@ -79,4 +80,39 @@ char *strstr(const char *haystack, const char *needle)
         }
     }
     return ((void*)0);
+}
+
+void *memset(void *dest, int value, uint32_t size)
+{
+    uint8_t *d = (uint8_t *)dest;
+
+    for (uint32_t i = 0; i < size; i++)
+        d[i] = (uint8_t)value;
+
+    return dest;
+}
+
+void *memcpy(void *dest, const void *src, uint32_t size)
+{
+    uint8_t *d = (uint8_t *)dest;
+    const uint8_t *s = (const uint8_t *)src;
+
+    for (uint32_t i = 0; i < size; i++)
+        d[i] = s[i];
+
+    return dest;
+}
+
+int memcmp(const void *a, const void *b, uint32_t size)
+{
+    const uint8_t *x = (const uint8_t *)a;
+    const uint8_t *y = (const uint8_t *)b;
+
+    for (uint32_t i = 0; i < size; i++)
+    {
+        if (x[i] != y[i])
+            return x[i] - y[i];
+    }
+
+    return 0;
 }

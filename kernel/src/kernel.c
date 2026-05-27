@@ -15,44 +15,16 @@
 #include "exec.h"
 #include "rtc.h"
 #include "tarfs.h"
+#include "fat16.h"
+#include "block.h"
+#include "ata.h"
+#include "vfs.h"
+#include "ext2.h"
 
 // A simple separate task function to run concurrently with your shell
 // Create a global variable we can inspec
 
 RTC_Time time;
-
-void background_worker(void)
-{
-    volatile uint32_t worker_total_loops = 0;
-    while (1)
-    {
-        worker_total_loops++; // Constantly spin and increment
-
-        // Keep your flashing indicator too
-        if (worker_total_loops % 5000000 == 0)
-        {
-            volatile char *vga = (volatile char *)0xC00B8000;
-            vga[68 * 2] = (vga[68 * 2] == '*') ? ' ' : '*';
-            vga[(68 * 2) + 1] = 0x0E;
-        }
-    }
-}
-
-void background_worker_two(void)
-{
-    volatile uint32_t counter = 0;
-    while (1)
-    {
-        counter++;
-        if (counter % 7000000 == 0)
-        { // Different speed
-            // Write an exclamation point next to the star
-            volatile char *vga = (volatile char *)0xC00B8000;
-            vga[66 * 2] = (vga[66 * 2] == '!') ? ' ' : '!';
-            vga[(66 * 2) + 1] = 0x0F; // Bright white
-        }
-    }
-}
 
 void kernel_main(uint32_t magic, struct multiboot_info *bootInfo);
 
@@ -62,19 +34,19 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
 
     initGdt();
     Reset();
-    printf("\n");
-    printf("             ################################\n");
-    printf("           ###                              ##\n");
-    printf("         #####     WELCOME TO BABSON OS      #\n");
-    printf("       #######                               #\n");
-    printf("       #     #                               #\n");
-    printf("       #     #                               #############\n");
-    printf("       #     #                               #             #\n");
-    printf("       #######   #######                     #   #######   #\n");
-    printf("           ###  #       #                    #  #       #  #\n");
-    printf("             # #         #                   # #         # #\n");
-    printf("             # #        # #################### #        #\n");
-    printf("                 #######                         #######\n");
+    // printf("\n");
+    // printf("             ################################\n");
+    // printf("           ###                              ##\n");
+    // printf("         #####     WELCOME TO BABSON OS      #\n");
+    // printf("       #######                               #\n");
+    // printf("       #     #                               #\n");
+    // printf("       #     #                               #############\n");
+    // printf("       #     #                               #             #\n");
+    // printf("       #######   #######                     #   #######   #\n");
+    // printf("           ###  #       #                    #  #       #  #\n");
+    // printf("             # #         #                   # #         # #\n");
+    // printf("             # #        # #################### #        #\n");
+    // printf("                 #######                         #######\n");
     initIdt();
     update_start_line();
     redraw_line();
@@ -152,6 +124,43 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
         printf("[HEAP]: Verification array successfully allocated and zeroed.\n");
         kfree(array);
     }
+
+    ata_init();
+    extern fs_node_t *ext2_mount(block_device_t *dev);
+
+    block_device_t *hda = block_get("hda");
+
+    if (!hda)
+    {
+        printf("EXT2: no disk\n");
+    }
+    else
+    {
+        fs_node_t *ext2 = ext2_mount(hda);
+
+        if (ext2)
+        {
+            vfs_mount(ext2);
+            printf("[VFS]: EXT2 mounted at /\n");
+        }
+    }
+
+    // if (hda)
+    // {
+    //     uint8_t buffer[512];
+
+    //     if (block_read(hda, 2,1, buffer))
+    //     {
+    //         printf("Read success\n");
+
+    //         for (int i = 0; i < 512; i++)
+    //         {
+    //             printf("%x ", buffer[i]);
+    //         }
+
+    //         printf("\n");
+    //     }
+    // }
 
     printf("[KERNEL]: Transitioning to Ring 3 (User Space) for 'init'...\n");
     run_program("/tarfs/init");

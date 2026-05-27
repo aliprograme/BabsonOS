@@ -61,7 +61,7 @@ typedef struct fs_node {
     readdir_type_t readdir;      // Function to enumerate directory entries
     finddir_type_t finddir;      // Function to lookup child by name
     
-    struct fs_node *ptr;         // Special pointer: target node for symlinks, mounted root for mountpoints
+    void *ptr;         // Special pointer: target node for symlinks, mounted root for mountpoints
 } fs_node_t;
 
 // --- Directory Entry Structure ---

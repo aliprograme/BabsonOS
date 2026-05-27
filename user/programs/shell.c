@@ -5,7 +5,10 @@
 
 static void clean_input(char *buf)
 {
-    for (int i = 0; buf[i] != 0; i++)
+    if (!buf) return;
+
+    // remove newline
+    for (int i = 0; buf[i]; i++)
     {
         if (buf[i] == '\n' || buf[i] == '\r')
         {
@@ -14,6 +17,7 @@ static void clean_input(char *buf)
         }
     }
 
+    // trim trailing spaces
     int len = strlen(buf);
     while (len > 0 && buf[len - 1] == ' ')
     {
@@ -192,7 +196,9 @@ int main()
     while (1)
     {
         sys_print("> ");
+        memset(buffer, 0, sizeof(buffer));  // 🔥 IMPORTANT FIX
         sys_read(0, buffer, 256);
+        buffer[255] = '\0'; // safety
 
         clean_input(buffer);
 

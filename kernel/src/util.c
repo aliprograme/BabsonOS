@@ -33,6 +33,14 @@ char inPortB(uint16_t port)
     return rv;
 }
 
+// The Missing Piece: Read a stream of 16-bit words from an I/O port into memory
+void inPortw(uint16_t port, void *addr, uint32_t count) {
+    __asm__ volatile("rep insw" 
+                     : "+D"(addr), "+c"(count) 
+                     : "d"(port) 
+                     : "memory");
+}
+
 int atoi(const char *str)
 {
     int res = 0;
