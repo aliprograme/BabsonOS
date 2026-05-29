@@ -188,6 +188,90 @@ static int ext2_read_group_desc_table(ext2_fs_t *fs) {
 }
 
 /* ---------------- INODE OPERATIONS ---------------- */
+int ext2_alloc_inode(ext2_fs_t *fs, uint32_t parent_ino, uint32_t mode, uint32_t *out_ino) {
+    if (!fs || !out_ino) return -1;
+
+    // Pick a target block group (use the parent directory's group to maintain reference locality)
+    uint32_t group = ext2_ino_to_group(fs, parent_ino);
+    uint8_t *bitmap_buf = kmalloc(fs->block_size);
+    if (!bitmap_buf) return -1;
+
+    // Search groups starting from the locality suggestion loop
+    for (uint32_t g = 0; g < fs->group_count; g++) {
+        uint32_t target_group = (group + g) % fs->group_count;
+        if (fs->group_desc_table[target_group].free_inodes_count == 0) continue;
+
+        uint32_t bitmap_block = fs->group_desc_table[target_group].inode_bitmap;
+        ext2_read_block(fs, bitmap_block, bitmap_buf);
+
+        for (uint32_t i = 0; i < fs->inodes_per_group; i++) {
+            uint32_t byte_idx = i / 8;
+            uint32_t bit_idx = i % 8;
+
+            if (!(bitmap_buf[byte_idx] & (1 << bit_idx))) {
+                // Found a free bit slot! Mark it allocated
+                bitmap_buf[byte_idx] |= (1 << bit_idx);
+                ext2_write_block(fs, bitmap_block, bitmap_buf);
+
+                // Calculate the true global absolute inode index
+                uint32_t allocated_ino = target_group * fs->inodes_per_group + i + 1;
+
+                // Update metadata tracking structures
+                fs->group_desc_table[target_group].free_inodes_count--;
+                if ((mode & EXT2_S_IFMT) == EXT2_S_IFDIR) {
+                    fs->group_desc_table[target_group].used_dirs_count++;
+                }
+
+                // Write modified group descriptor configurations back to disk
+                uint32_t gd_block = (fs->block_size == 1024) ? 2 : 1;
+                ext2_write_block(fs, gd_block, fs->group_desc_table);
+
+                kfree(bitmap_buf);
+                *out_ino = allocated_ino;
+                return 0;
+            }
+        }
+    }
+
+    kfree(bitmap_buf);
+    printf("EXT2: Out of available free inodes\n");
+    return -1;
+}
+
+int ext2_alloc_block(ext2_fs_t *fs, uint32_t *out_block) {
+    uint8_t *bitmap_buf = kmalloc(fs->block_size);
+    if (!bitmap_buf) return -1;
+
+    for (uint32_t g = 0; g < fs->group_count; g++) {
+        if (fs->group_desc_table[g].free_blocks_count == 0) continue;
+
+        uint32_t bitmap_block = fs->group_desc_table[g].block_bitmap;
+        ext2_read_block(fs, bitmap_block, bitmap_buf);
+
+        for (uint32_t i = 0; i < fs->blocks_per_group; i++) {
+            uint32_t byte_idx = i / 8;
+            uint32_t bit_idx = i % 8;
+
+            if (!(bitmap_buf[byte_idx] & (1 << bit_idx))) {
+                bitmap_buf[byte_idx] |= (1 << bit_idx);
+                ext2_write_block(fs, bitmap_block, bitmap_buf);
+
+                uint32_t allocated_block = g * fs->blocks_per_group + i + fs->sb.first_data_block;
+
+                fs->group_desc_table[g].free_blocks_count--;
+                uint32_t gd_block = (fs->block_size == 1024) ? 2 : 1;
+                ext2_write_block(fs, gd_block, fs->group_desc_table);
+
+                kfree(bitmap_buf);
+                *out_block = allocated_block;
+                return 0;
+            }
+        }
+    }
+
+    kfree(bitmap_buf);
+    return -1;
+}
 
 int ext2_read_inode(ext2_fs_t *fs, uint32_t ino, ext2_inode_t *inode) {
     if (!fs || !inode || ino == 0 || ino > fs->sb.inodes_count) {
@@ -260,8 +344,7 @@ static uint32_t ext2_resolve_block(ext2_fs_t *fs, ext2_inode_t *inode, uint32_t 
     return 0;
 }
 
-int ext2_read_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
-                          uint32_t offset, uint32_t size, uint8_t *buffer) {
+int ext2_read_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,uint32_t offset, uint32_t size, uint8_t *buffer) {
     if (!fs || !inode || !buffer || offset >= inode->size) {
         return 0;
     }
@@ -302,9 +385,8 @@ int ext2_read_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
     return total_read;
 }
 
-int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
-                           uint32_t offset, uint32_t size, const uint8_t *buffer) {
-    if (!fs || !inode || !buffer) {
+int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode, uint32_t ino, uint32_t offset, uint32_t size, const uint8_t *buffer) {
+    if (!fs || !inode || !buffer || ino == 0) {
         return -1;
     }
 
@@ -320,12 +402,36 @@ int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
             to_write = size;
         }
 
+        // 1. Resolve block, or allocate one if it doesn't exist yet
         uint32_t phys_block = ext2_resolve_block(fs, inode, block_idx);
+        
         if (!phys_block) {
-            printf("EXT2: write to unallocated block not yet supported\n");
-            return -1;
+            // Right now, let's handle direct blocks (0 to 11). 
+            // If you write huge files (> 12KB), you'll want to extend this to indirect blocks.
+            if (block_idx < 12) {
+                if (ext2_alloc_block(fs, &phys_block) < 0) {
+                    printf("EXT2: Failed to allocate data block during write.\n");
+                    break;
+                }
+                
+                inode->block[block_idx] = phys_block;
+                // In EXT2, i_blocks counts 512-byte sectors allocated to the inode
+                inode->blocks += block_size / 512; 
+                
+                // Initialize the freshly allocated block with zeroes
+                uint8_t *zero_buf = kmalloc(block_size);
+                if (zero_buf) {
+                    memset(zero_buf, 0, block_size);
+                    ext2_write_block(fs, phys_block, zero_buf);
+                    kfree(zero_buf);
+                }
+            } else {
+                printf("EXT2: Large file writes (>12KB) requiring indirect blocks not yet supported.\n");
+                break;
+            }
         }
 
+        // 2. Perform the actual data block modification
         uint8_t *block_buf = kmalloc(block_size);
         if (!block_buf) break;
 
@@ -339,8 +445,20 @@ int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
         size -= to_write;
     }
 
+    // 3. Update the file size metadata if we appended data
     if (offset > inode->size) {
         inode->size = offset;
+    }
+
+    // 4. Critical: Sync the modified inode metadata changes back to the physical disk table!
+    uint32_t table_block = ext2_ino_to_block(fs, ino);
+    uint32_t table_offset = ext2_ino_to_offset(fs, ino);
+    uint8_t *ino_buf = kmalloc(block_size);
+    if (ino_buf) {
+        ext2_read_block(fs, table_block, ino_buf);
+        memcpy(ino_buf + table_offset, inode, sizeof(ext2_inode_t));
+        ext2_write_block(fs, table_block, ino_buf);
+        kfree(ino_buf);
     }
 
     return total_written;
@@ -348,9 +466,84 @@ int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
 
 /* ---------------- DIRECTORY OPERATIONS — NEW API ---------------- */
 
-int ext2_read_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode, uint32_t offset,
-                     uint32_t *out_ino, char *out_name, uint32_t name_buf_size,
-                     uint32_t *out_rec_len) {
+int ext2_add_dirent(ext2_fs_t *fs, ext2_inode_t *parent_inode, uint32_t parent_ino, uint32_t child_ino, const char *name, uint8_t type) {
+    uint32_t block_size = fs->block_size;
+    uint8_t *block_buf = kmalloc(block_size);
+    if (!block_buf) return -1;
+
+    uint32_t name_len = strlen(name);
+    uint32_t needed_len = 8 + name_len + (4 - (name_len & 3)); // 4-byte string boundaries alignment
+
+    // Iterate through current directory data blocks
+    for (uint32_t block_idx = 0; block_idx < 12; block_idx++) {
+        uint32_t phys_block = parent_inode->block[block_idx];
+        
+        // If the block isn't allocated yet, establish a fresh block linkage mapping
+        if (!phys_block) {
+            if (ext2_alloc_block(fs, &phys_block) < 0) {
+                kfree(block_buf);
+                return -1;
+            }
+            parent_inode->block[block_idx] = phys_block;
+            parent_inode->size += block_size;
+            memset(block_buf, 0, block_size);
+            
+            // Set up a clean empty directory container layout segment
+            ext2_dir_entry_t *new_entry = (ext2_dir_entry_t *)block_buf;
+            new_entry->inode = child_ino;
+            new_entry->rec_len = block_size;
+            new_entry->name_len = name_len;
+            new_entry->file_type = type;
+            memcpy(new_entry->name, name, name_len);
+
+            ext2_write_block(fs, phys_block, block_buf);
+            
+            // Commit parent size changes back to disk table
+            uint32_t p_table_block = ext2_ino_to_block(fs, parent_ino);
+            uint32_t p_table_offset = ext2_ino_to_offset(fs, parent_ino);
+            uint8_t *p_buf = kmalloc(block_size);
+            ext2_read_block(fs, p_table_block, p_buf);
+            memcpy(p_buf + p_table_offset, parent_inode, sizeof(ext2_inode_t));
+            ext2_write_block(fs, p_table_block, p_buf);
+            kfree(p_buf);
+
+            kfree(block_buf);
+            return 0;
+        }
+
+        ext2_read_block(fs, phys_block, block_buf);
+        uint32_t offset = 0;
+
+        while (offset < block_size) {
+            ext2_dir_entry_t *entry = (ext2_dir_entry_t *)(block_buf + offset);
+            uint32_t real_entry_space = 8 + entry->name_len + (4 - (entry->name_len & 3));
+
+            // Check if this row can be split to host our new entry assignment
+            if (entry->rec_len - real_entry_space >= needed_len) {
+                uint32_t old_rec_len = entry->rec_len;
+                entry->rec_len = real_entry_space;
+
+                offset += real_entry_space;
+                ext2_dir_entry_t *new_entry = (ext2_dir_entry_t *)(block_buf + offset);
+                new_entry->inode = child_ino;
+                new_entry->rec_len = old_rec_len - real_entry_space;
+                new_entry->name_len = name_len;
+                new_entry->file_type = type;
+                memcpy(new_entry->name, name, name_len);
+
+                ext2_write_block(fs, phys_block, block_buf);
+                kfree(block_buf);
+                return 0;
+            }
+            offset += entry->rec_len;
+        }
+    }
+
+    kfree(block_buf);
+    return -1;
+}
+
+int ext2_read_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode, uint32_t offset, uint32_t *out_ino, char *out_name, uint32_t name_buf_size,uint32_t *out_rec_len) {
     if (!fs || !dir_inode || !out_ino || !out_name || !out_rec_len)
         return -1;
 
@@ -395,8 +588,7 @@ int ext2_read_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode, uint32_t offset,
     return entry->rec_len;
 }
 
-int ext2_find_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode,
-                     const char *name, uint32_t *out_ino) {
+int ext2_find_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode,const char *name, uint32_t *out_ino) {
     if (!fs || !dir_inode || !name || !out_ino)
         return -1;
 

@@ -334,7 +334,7 @@ void memSetupCleanPaging(void) {
 
     // Load the immaculate new 4 KiB structures straight into the CPU
     uint32_t kpd_phys_val = ((uint32_t)kernel_pagedir) - KERNEL_START;
-    printf("[MEMORY]: Master Kernel Page Directory (CR3) at: 0x%x\n", kpd_phys_val);
+    // printf("[MEMORY]: Master Kernel Page Directory (CR3) at: 0x%x\n", kpd_phys_val);
     memChangePageDir(kernel_pagedir);
 
     // Disable PSE inside CR4 control register safely

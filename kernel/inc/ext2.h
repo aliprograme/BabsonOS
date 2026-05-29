@@ -144,17 +144,15 @@ int ext2_write_block(ext2_fs_t *fs, uint32_t block, const void *buffer);
 
 /* Inode operations */
 int ext2_read_inode(ext2_fs_t *fs, uint32_t ino, ext2_inode_t *inode);
-int ext2_read_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
-                          uint32_t offset, uint32_t size, uint8_t *buffer);
-int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,
-                           uint32_t offset, uint32_t size, const uint8_t *buffer);
+int ext2_read_inode_data(ext2_fs_t *fs, ext2_inode_t *inode,uint32_t offset, uint32_t size, uint8_t *buffer);
+int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode, uint32_t ino, uint32_t offset, uint32_t size, const uint8_t *buffer);
+int ext2_alloc_inode(ext2_fs_t *fs, uint32_t parent_ino, uint32_t mode, uint32_t *out_ino);
+int ext2_alloc_block(ext2_fs_t *fs, uint32_t *out_block);
 
 /* Directory operations — NEW SIGNATURES */
-int ext2_read_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode, uint32_t offset,
-                     uint32_t *out_ino, char *out_name, uint32_t name_buf_size,
-                     uint32_t *out_rec_len);
-int ext2_find_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode,
-                     const char *name, uint32_t *out_ino);
+int ext2_read_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode, uint32_t offset,uint32_t *out_ino, char *out_name, uint32_t name_buf_size,uint32_t *out_rec_len);
+int ext2_find_dirent(ext2_fs_t *fs, ext2_inode_t *dir_inode,const char *name, uint32_t *out_ino);
+int ext2_add_dirent(ext2_fs_t *fs, ext2_inode_t *parent_inode, uint32_t parent_ino, uint32_t child_ino, const char *name, uint8_t type);
 
 /* Path resolution */
 uint32_t ext2_resolve_path(ext2_fs_t *fs, const char *path);
@@ -182,5 +180,6 @@ static inline uint32_t ext2_ino_to_block(ext2_fs_t *fs, uint32_t ino) {
 static inline uint32_t ext2_ino_to_offset(ext2_fs_t *fs, uint32_t ino) {
     return (ext2_ino_to_index(fs, ino) * fs->inode_size) % fs->block_size;
 }
+
 
 #endif

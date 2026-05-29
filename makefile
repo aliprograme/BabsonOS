@@ -3,6 +3,7 @@
 # =========================
 INC_DIR = ./kernel/inc
 SRC_DIR = ./kernel/src
+DRIVERS_DIR = ./kernel/drivers
 BUILD_DIR = ./build
 USER_DIR = ./user
 
@@ -44,7 +45,8 @@ exec.o \
 rtc.o \
 vfs.o dev.o syscall.o \
 pipe.o ramdisk.o keyboard_buffer.o \
-ata.o block.o ext2.o ext2_vfs.o
+ata.o block.o ext2.o ext2_vfs.o \
+sys_mount.o mbr.o pci.o e1000.o
 
 # =========================
 # DEFAULT TARGET
@@ -95,6 +97,10 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/block.c -o block.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2.c -o ext2.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2_vfs.c -o ext2_vfs.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/sys_mount.c -o sys_mount.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/mbr.c -o mbr.o
+	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/pci.c -o pci.o
+	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/e1000.c -o e1000.o
 
 # =========================
 # ASM (BOOT CODE)
@@ -169,6 +175,8 @@ run:
 	qemu-system-i386 \
 	-cdrom kernel.iso \
 	-drive file=disk.img,format=raw,if=ide \
+	-device e1000,netdev=net0 \
+	-netdev user,id=net0 \
 	-boot order=d
 
 .PHONY: all clean boot kernel link image prepare disk_image copy_programs run

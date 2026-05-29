@@ -134,13 +134,39 @@ static void run_pipeline(char *buffer)
             if (redir)
             {
                 *redir = '\0';
-                char *file = redir + 1;
-                while (*file == ' ')
-                    file++;
-                clean_input(file);
+                char *file_raw = redir + 1;
+                while (*file_raw == ' ')
+                    file_raw++;
+                clean_input(file_raw);
 
-                sys_create(file);
-                out_fd = sys_open(file, 0);
+                // Ensure the path has a leading slash for the VFS
+                char file[256];
+                if (file_raw[0] != '/')
+                {
+                    strcpy(file, "/");
+                    strcat(file, file_raw);
+                }
+                else
+                {
+                    strcpy(file, file_raw);
+                }
+
+                // 1. Try to open it assuming it already exists
+                out_fd = sys_open(file, 0); 
+                
+                // 2. If it returns -1, it doesn't exist! Let's create it safely.
+                if (out_fd < 0)
+                {
+                    sys_touch(file);            // Create the file node dynamically via VFS
+                    out_fd = sys_open(file, 0); // Open it now that it exists
+                }
+
+                // 3. If it STILL fails to open, we catch the system error
+                if (out_fd < 0)
+                {
+                    sys_print("Failed to open redirection file\n");
+                    return;
+                }
             }
         }
 

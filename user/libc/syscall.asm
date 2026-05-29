@@ -28,7 +28,10 @@ global sys_dup2
 global sys_pipe
 global sys_sbrk
 global sys_mkdir
+global sys_touch
 global sys_create
+global sys_mount
+global sys_umount
 
 ; syscall numbers
 SYS_PRINT      equ 0
@@ -59,6 +62,9 @@ SYS_PIPE       equ 24
 SYS_SBRK       equ 25
 SYS_MKDIR      equ 26
 SYS_CREATE     equ 27
+SYS_MOUNT     equ 28
+SYS_UMOUNT     equ 29
+SYS_TOUCH     equ 30
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -250,9 +256,30 @@ sys_mkdir:
     int 0x80
     ret
 
+; ---------------- TOUCH ----------------
+sys_touch:
+    mov eax, SYS_TOUCH
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
 ; ---------------- CREATE ----------------
 sys_create:
     mov eax, SYS_CREATE
     mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+sys_mount:
+    mov eax, SYS_MOUNT
+    mov ebx, [esp+4]
+    mov ecx, [esp+8]
+    mov edx, [esp+12]
+    int 0x80
+    ret
+
+sys_umount:
+    mov eax, SYS_UMOUNT
+    mov ebx, [esp+4]
     int 0x80
     ret

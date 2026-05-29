@@ -29,6 +29,8 @@
 #define SYS_READDIR    22
 #define SYS_DUP2       23
 #define SYS_PIPE       24
+#define SYS_MOUNT      28
+#define SYS_UMOUNT     29
 
 // ---------------- BASIC I/O ----------------
 void sys_print(const char* str);
@@ -50,7 +52,10 @@ int sys_dup2(int oldfd, int newfd);
 int sys_pipe(int pipefd[2]);
 void* sys_sbrk(int increment);
 int sys_mkdir(const char* path);
+int sys_touch(const char* path);
 int sys_create(const char* path);
+int sys_mount(const char *source,const char *target,const char *fs);
+int sys_umount(const char *target);
 
 // ---------------- PROCESS ----------------
 int sys_exec(const char* path);
@@ -69,5 +74,6 @@ void sys_uptime();
 void sys_free();
 void sys_heap();
 void sys_help();
+
 
 #endif

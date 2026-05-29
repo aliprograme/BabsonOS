@@ -4,20 +4,33 @@
 #include "stdio.h"
 #include "task.h"
 
-//.
-
 fs_node_t *fs_root = 0;
 
-static fs_node_t *root_nodes[16];
-static int root_nodes_count = 0;
+// Internal structure to track directory items without bloating fs_node_t
+typedef struct {
+    fs_node_t *children[16];
+    int child_count;
+} vfs_directory_t;
+
+// New structure to track raw file data blocks in memory for root-level files
+typedef struct {
+    uint8_t data[4096]; // 4KB local memory storage buffer per file
+    uint32_t size;      // Actual byte count written to the file
+} vfs_file_t;
+
+// Forward declaration to fix compiler ordering
+static void root_touch(fs_node_t *node, const char *name, uint32_t mode);
+/* ---------------- DIRECTORY WRAPPERS ---------------- */
 
 static struct dirent *root_readdir(fs_node_t *node, uint32_t index)
 {
-    (void)node;
-    if (index < (uint32_t)root_nodes_count)
+    vfs_directory_t *dir = (vfs_directory_t *)node->ptr;
+    if (!dir) return NULL;
+
+    if (index < (uint32_t)dir->child_count)
     {
         static struct dirent de;
-        strcpy(de.name, root_nodes[index]->name);
+        strcpy(de.name, dir->children[index]->name);
         de.ino = index;
         return &de;
     }
@@ -26,32 +39,315 @@ static struct dirent *root_readdir(fs_node_t *node, uint32_t index)
 
 static fs_node_t *root_finddir(fs_node_t *node, char *name)
 {
-    (void)node;
-    for (int i = 0; i < root_nodes_count; i++)
+    vfs_directory_t *dir = (vfs_directory_t *)node->ptr;
+    if (!dir) return NULL;
+
+    for (int i = 0; i < dir->child_count; i++)
     {
-        if (strcmp(name, root_nodes[i]->name) == 0)
+        if (strcmp(name, dir->children[i]->name) == 0)
         {
-            return root_nodes[i];
+            return dir->children[i];
         }
     }
     return NULL;
 }
 
+/* ---------------- NEW REGULAR FILE CALLBACKS ---------------- */
+
+static void root_open(fs_node_t *node)
+{
+    // Optional: Log operations or track task reference opens if needed
+    (void)node;
+}
+
+static void root_close(fs_node_t *node)
+{
+    (void)node;
+}
+
+static uint32_t root_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)
+{
+    vfs_file_t *file = (vfs_file_t *)node->ptr;
+    if (!file || !buffer) return 0;
+
+    // Bounds checking
+    if (offset >= file->size) return 0;
+    if (offset + size > file->size) {
+        size = file->size - offset;
+    }
+
+    memcpy(buffer, file->data + offset, size);
+    return size;
+}
+
+static uint32_t root_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)
+{
+    vfs_file_t *file = (vfs_file_t *)node->ptr;
+    if (!file || !buffer) return 0;
+
+    // If writing from the absolute beginning, reset the size tracking for a fresh overwrite
+    if (offset == 0) {
+        file->size = 0;
+        node->length = 0;
+    }
+
+    if (offset + size > 4096) {
+        if (offset >= 4096) return 0;
+        size = 4096 - offset; 
+    }
+
+    memcpy(file->data + offset, buffer, size);
+    
+    if (offset + size > file->size) {
+        file->size = offset + size;
+        node->length = file->size;
+    }
+
+    return size;
+}
+/* ---------------- FS MODIFICATION INTERFACES ---------------- */
+
+static void root_mkdir(fs_node_t *node, const char *name, uint32_t mode)
+{
+    (void)mode;
+    vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
+    if (!parent_dir) return;
+
+    if (parent_dir->child_count >= 16)
+    {
+        printf("[VFS]: Cannot create directory. Maximum folder child capacity reached.\n");
+        return;
+    }
+
+    fs_node_t *new_node = (fs_node_t *)kmalloc(sizeof(fs_node_t));
+    if (!new_node) return;
+    memset(new_node, 0, sizeof(fs_node_t));
+
+    vfs_directory_t *new_dir_data = (vfs_directory_t *)kmalloc(sizeof(vfs_directory_t));
+    if (!new_dir_data) {
+        kfree(new_node);
+        return;
+    }
+    memset(new_dir_data, 0, sizeof(vfs_directory_t));
+
+    strcpy(new_node->name, name);
+    new_node->flags   = VFS_DIRECTORY;
+    new_node->readdir = root_readdir;
+    new_node->finddir = root_finddir;
+    new_node->mkdir   = root_mkdir;
+    new_node->touch   = root_touch; // Allow touch inside subdirectories!
+    new_node->ptr     = (void *)new_dir_data; 
+
+    parent_dir->children[parent_dir->child_count++] = new_node;
+}
+
+static void root_touch(fs_node_t *node, const char *name, uint32_t mode)
+{
+    (void)mode;
+    vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
+    if (!parent_dir) return;
+
+    if (parent_dir->child_count >= 16)
+    {
+        printf("[VFS]: Cannot create file. Maximum folder child capacity reached.\n");
+        return;
+    }
+
+    // 1. Allocate a standard node for the new file descriptor boundary
+    fs_node_t *new_file_node = (fs_node_t *)kmalloc(sizeof(fs_node_t));
+    if (!new_file_node) return;
+    memset(new_file_node, 0, sizeof(fs_node_t));
+
+    // 2. Allocate the internal dynamic file storage block
+    vfs_file_t *new_file_data = (vfs_file_t *)kmalloc(sizeof(vfs_file_t));
+    if (!new_file_data) {
+        kfree(new_file_node);
+        return;
+    }
+    memset(new_file_data, 0, sizeof(vfs_file_t));
+
+    // 3. Configure file-specific hooks (No readdir/mkdir/touch for plain files)
+    strcpy(new_file_node->name, name);
+    new_file_node->flags   = VFS_FILE;
+    new_file_node->length  = 0;
+    new_file_node->open    = root_open;
+    new_file_node->close   = root_close;
+    new_file_node->read    = root_read;
+    new_file_node->write   = root_write;
+    new_file_node->ptr     = (void *)new_file_data; // Bind back pure file structure data
+
+    // 4. Register within the parent directory structure slots
+    parent_dir->children[parent_dir->child_count++] = new_file_node;
+}
+
+int vfs_mkdir(const char *path)
+{
+    if (!path || path[0] == '\0')
+        return -1;
+
+    char absolute_path[256];
+    if (path[0] != '/')
+    {
+        if (1 + strlen(path) + 1 > 256) return -1;
+        strcpy(absolute_path, "/");
+        strcat(absolute_path, path);
+    }
+    else
+    {
+        if (strlen(path) + 1 > 256) return -1;
+        strcpy(absolute_path, path);
+    }
+
+    char parent_path[256];
+    char child_name[128];
+
+    // Use strrchr to accurately find the final component slash!
+    char *last_slash = strrchr(absolute_path, '/');
+    if (!last_slash) return -1;
+
+    if (last_slash == absolute_path)
+    {
+        strcpy(parent_path, "/");
+        strcpy(child_name, last_slash + 1);
+    }
+    else
+    {
+        int parent_len = last_slash - absolute_path;
+        strncpy(parent_path, absolute_path, parent_len);
+        parent_path[parent_len] = '\0';
+        strcpy(child_name, last_slash + 1);
+    }
+
+    fs_node_t *parent_node = vfs_lookup(parent_path);
+    if (!parent_node)
+    {
+        printf("[VFS]: Parent directory '%s' not found.\n", parent_path);
+        return -1;
+    }
+
+    if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->mkdir != 0)
+    {
+        parent_node->mkdir(parent_node, child_name, 0777);
+        return 0;
+    }
+    else
+    {
+        printf("[VFS]: Parent does not support directory creation.\n");
+        return -1;
+    }
+}
+
+int vfs_touch(const char *path){
+    if (!path || path[0] == '\0')
+        return -1;
+
+    char absolute_path[256];
+    if (path[0] != '/')
+    {
+        if (1 + strlen(path) + 1 > 256) return -1;
+        strcpy(absolute_path, "/");
+        strcat(absolute_path, path);
+    }
+    else
+    {
+        if (strlen(path) + 1 > 256) return -1;
+        strcpy(absolute_path, path);
+    }
+
+    char parent_path[256];
+    char file_name[128];
+
+    // Use strrchr to accurately find the final component slash!
+    char *last_slash = strrchr(absolute_path, '/');
+    if (!last_slash) return -1;
+
+    if (last_slash == absolute_path)
+    {
+        strcpy(parent_path, "/");
+        strcpy(file_name, last_slash + 1);
+    }
+    else
+    {
+        int parent_len = last_slash - absolute_path;
+        strncpy(parent_path, absolute_path, parent_len);
+        parent_path[parent_len] = '\0';
+        strcpy(file_name, last_slash + 1);
+    }
+
+    fs_node_t *parent_node = vfs_lookup(parent_path);
+    if (!parent_node)
+    {
+        printf("[VFS]: Parent directory '%s' not found.\n", parent_path);
+        return -1;
+    }
+
+    if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->touch != 0)
+    {
+        parent_node->touch(parent_node, file_name, 0777);
+        return 0;
+    }
+    else
+    {
+        printf("[VFS]: Parent does not support file creation.\n");
+        return -1;
+    }
+
+}
+
 void vfs_init()
 {
+    // Create the base root node
     fs_root = (fs_node_t *)kmalloc(sizeof(fs_node_t));
     memset(fs_root, 0, sizeof(fs_node_t));
     strcpy(fs_root->name, "/");
     fs_root->flags = VFS_DIRECTORY;
     fs_root->readdir = root_readdir;
     fs_root->finddir = root_finddir;
+    fs_root->mkdir = root_mkdir;
+    fs_root->touch = root_touch;
+
+    // Allocate the dynamic child tracking storage for root
+    vfs_directory_t *root_dir = (vfs_directory_t *)kmalloc(sizeof(vfs_directory_t));
+    memset(root_dir, 0, sizeof(vfs_directory_t));
+    fs_root->ptr = (void *)root_dir;
 }
 
+// 🔥 UPDATED: Dynamic mount point finder
+int vfs_mount_to(const char *target_path, fs_node_t *fs_root_node)
+{
+    if (!target_path || !fs_root_node) return -1;
+
+    // 1. Look up the normal directory you created (e.g., "/aliyu")
+    fs_node_t *target_node = vfs_lookup(target_path);
+    if (!target_node)
+    {
+        printf("[VFS]: Mount target '%s' not found. Create it first!\n", target_path);
+        return -1;
+    }
+
+    // 2. Double-check it's a directory
+    if ((target_node->flags & 0x07) != VFS_DIRECTORY)
+    {
+        printf("[VFS]: Mount target '%s' is not a directory.\n", target_path);
+        return -1;
+    }
+
+    // 3. Mark it as a mount point and link the EXT2 root node to it
+    target_node->flags |= VFS_MOUNTPOINT;
+    target_node->mount  = fs_root_node;
+
+    // printf("[VFS]: Successfully grafted filesystem onto '%s'\n", target_path);
+    return 0;
+}
+
+// Keep legacy wrapper for internal kernel initialization fallback if needed
 void vfs_mount(fs_node_t *node)
 {
-    if (root_nodes_count < 16)
+    if (!fs_root) return;
+    vfs_directory_t *root_dir = (vfs_directory_t *)fs_root->ptr;
+    if (root_dir && root_dir->child_count < 16)
     {
-        root_nodes[root_nodes_count++] = node;
+        root_dir->children[root_dir->child_count++] = node;
     }
 }
 
@@ -111,7 +407,6 @@ fs_node_t *vfs_lookup(const char *path)
     fs_node_t *current = fs_root;
     char buffer[256];
     uint32_t path_len = strlen(path);
-    // printf("DEBUG: path = %s \n", path);
     if (path_len >= 256)
         return NULL;
 
@@ -126,16 +421,16 @@ fs_node_t *vfs_lookup(const char *path)
 
         if (*token != '\0')
         {
-            // printf("DEBUG: token= %s \n", token);
-
             fs_node_t *next_node = finddir_fs(current, token);
             if (!next_node)
                 return NULL;
 
             /* IF this node is a mountpoint, switch root */
-            if (next_node->flags & VFS_MOUNTPOINT && next_node->ptr)
+            if ((next_node->flags & VFS_MOUNTPOINT) &&
+                next_node->mount)
             {
-                next_node = next_node->ptr;
+                // printf("DEBUG: this is a mount point = %s \n", token);
+                next_node = next_node->mount;
             }
 
             current = next_node;
@@ -147,6 +442,10 @@ fs_node_t *vfs_lookup(const char *path)
     }
 
     return current;
+}
+
+fs_node_t *vfs_get_node_by_path(const char *path) {
+    return vfs_lookup(path);
 }
 
 int vfs_open(const char *path, uint32_t flags)
@@ -187,7 +486,7 @@ int vfs_close_for_task(struct Task *task, int fd)
         return -1;
 
     File *f = task->fd_table[fd];
-    task->fd_table[fd] = NULL; // Clear first to prevent concurrent access issues
+    task->fd_table[fd] = NULL;
 
     f->ref_count--;
     if (f->ref_count <= 0)

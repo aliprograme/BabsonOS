@@ -27,6 +27,9 @@ typedef uint32_t (*read_type_t)(struct fs_node*, uint32_t, uint32_t, uint8_t*);
 // Returns: number of bytes actually written
 typedef uint32_t (*write_type_t)(struct fs_node*, uint32_t, uint32_t, uint8_t*);
 
+typedef void (*mkdir_type_t)(struct fs_node*,const char *name, uint32_t);
+typedef void (*touch_type_t)(struct fs_node*,const char *name, uint32_t);
+
 // open_type_t: Called when a file is opened; allows driver to prepare resources (cache, locks)
 typedef void (*open_type_t)(struct fs_node*);
 
@@ -53,15 +56,18 @@ typedef struct fs_node {
     uint32_t length;             // File size in bytes (0 for directories, device-specific for devices)
     uint32_t impl;               // Implementation-specific value (driver-dependent, e.g., cache hints)
     
-    // Virtual function table: pointers to the actual filesystem driver's functions
+    // Virtual function table: pointers to the actual filesystem driver's functions.
     read_type_t read;            // Function to read data from this node
     write_type_t write;          // Function to write data to this node
     open_type_t open;            // Function called on open()
     close_type_t close;          // Function called on close()
     readdir_type_t readdir;      // Function to enumerate directory entries
     finddir_type_t finddir;      // Function to lookup child by name
+    mkdir_type_t mkdir; // <--- Add this!
+    touch_type_t touch;
     
     void *ptr;         // Special pointer: target node for symlinks, mounted root for mountpoints
+    struct fs_node *mount;  // mounted fs root
 } fs_node_t;
 
 // --- Directory Entry Structure ---
@@ -91,10 +97,14 @@ typedef struct File {
 // vfs_init(): Initializes the VFS subsystem; sets up fs_root and internal data structures
 void vfs_init();
 
+int vfs_mkdir(const char *path);
+int vfs_touch(const char *path);
+
 // vfs_mount(): Mounts a filesystem at 'node' (which must be a directory marked VFS_MOUNTPOINT)
 // Replaces the directory's ptr to point to the mounted filesystem's root
 void vfs_mount(fs_node_t *node);
 
+int vfs_mount_to(const char *target_path, fs_node_t *fs_root_node);
 // read_fs(): Reads 'size' bytes from 'node' at 'offset' into 'buffer' using node's read function
 // Returns: bytes read, or 0 on error/end-of-file
 uint32_t read_fs(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer);
@@ -123,6 +133,7 @@ fs_node_t *finddir_fs(fs_node_t *node, char *name);
 // Returns: pointer to found node, or NULL if path doesn't exist
 fs_node_t *vfs_lookup(const char *path);
 
+fs_node_t *vfs_get_node_by_path(const char *path);
 // --- Process-Level File Descriptor API ---
 // These manage the per-process file descriptor table (struct File array)
 
@@ -157,4 +168,4 @@ fs_node_t *init_ramdisk_vfs(void);
 int ramdisk_create(const char *name);
 
 #endif
-                             // End of include guard
+// End of include guard

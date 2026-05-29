@@ -134,7 +134,7 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
-# ---------------- GREP ----------------
+# ---------------- TEST ----------------
 echo "[USER] Building TEST..."
 $USER_CC $CFLAGS -c user/programs/test.c -o user/build/test.o
 
@@ -149,4 +149,79 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- MOUNT ----------------
+echo "[USER] Building TEST..."
+$USER_CC $CFLAGS -c user/programs/mount.c -o user/build/mount.o
+
+echo "[USER] Linking MOUNT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/mount \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/mount.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- MOUNT ----------------
+echo "[USER] Building MKDIR..."
+$USER_CC $CFLAGS -c user/programs/mkdir.c -o user/build/mkdir.o
+
+echo "[USER] Linking MOUNT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/mkdir \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/mkdir.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- TOUCH ----------------
+echo "[USER] Building TOUCH..."
+$USER_CC $CFLAGS -c user/programs/touch.c -o user/build/touch.o
+
+echo "[USER] Linking MOUNT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/touch \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/touch.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+    
+# ---------------- FDISK ----------------
+echo "[USER] Building FDISK..."
+$USER_CC $CFLAGS -c user/programs/fdisk.c -o user/build/fdisk.o
+
+echo "[USER] Linking MOUNT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/fdisk \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/fdisk.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- MKFS ----------------
+echo "[USER] Building MKFS..."
+$USER_CC $CFLAGS -c user/programs/mkfs.c -o user/build/mkfs.o
+
+echo "[USER] Linking MOUNT..."
+$USER_LD -T user/linker.ld \
+    -o initrd/mkfs \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/mkfs.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+    
 echo "[USER] Done."

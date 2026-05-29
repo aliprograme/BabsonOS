@@ -29,5 +29,8 @@
 #define SYS_SBRK 25
 #define SYS_MKDIR 26
 #define SYS_CREATE 27
+#define SYS_MOUNT 28
+#define SYS_UMOUNT 29
+#define SYS_TOUCH 30
 
 #endif

@@ -33,14 +33,6 @@ char inPortB(uint16_t port)
     return rv;
 }
 
-// The Missing Piece: Read a stream of 16-bit words from an I/O port into memory
-// void inPortw(uint16_t port, void *addr, uint32_t count) {
-//     __asm__ volatile("rep insw" 
-//                      : "+D"(addr), "+c"(count) 
-//                      : "d"(port) 
-//                      : "memory");
-// }
-
 uint16_t inPortW(uint16_t port) {
     uint16_t result;
     __asm__ __volatile__("inw %1, %0" : "=a"(result) : "Nd"(port));
@@ -49,6 +41,16 @@ uint16_t inPortW(uint16_t port) {
 
 void outPortW(uint16_t port, uint16_t value) {
     __asm__ __volatile__("outw %0, %1" : : "a"(value), "Nd"(port));
+}
+
+void outPortD(uint16_t port, uint32_t value) {
+    __asm__ __volatile__("outl %0, %1" : : "a"(value), "Nd"(port));
+}
+
+uint32_t inPortD(uint16_t port) {
+    uint32_t result;
+    __asm__ __volatile__("inl %1, %0" : "=a"(result) : "Nd"(port));
+    return result;
 }
 
 int atoi(const char *str)
@@ -146,4 +148,31 @@ char *strtok(char *str, const char *delim)
     }
 
     return start;
+}
+
+char *strcat(char *dest, const char *src)
+{
+    char *d = dest;
+    while (*d) d++;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+char *strrchr(const char *s, int c)
+{
+    const char *last = NULL;
+    
+    while (*s) {
+        if (*s == (char)c) {
+            last = s; // Keep tracking the most recent match found
+        }
+        s++;
+    }
+    
+    // Handle the null-terminator edge case if searching for '\0'
+    if ((char)c == '\0') {
+        return (char *)s;
+    }
+    
+    return (char *)last;
 }

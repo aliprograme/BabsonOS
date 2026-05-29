@@ -168,10 +168,10 @@ static int ata_identify(ata_drive_t *drive) {
                                identify_data[60];
     }
     
-    printf("ATA: %s | LBA48=%s | Sectors=%llu\n",
-           drive->model,
-           drive->lba48_supported ? "yes" : "no",
-           drive->total_sectors);
+    // printf("ATA: %s | LBA48=%s | Sectors=%llu\n",
+    //        drive->model,
+    //        drive->lba48_supported ? "yes" : "no",
+    //        drive->total_sectors);
     
     return 0;
 }
@@ -358,7 +358,7 @@ int ata_read_sectors(uint32_t lba, uint8_t sector_count, uint8_t *target_buffer)
 }
 
 void ata_init() {
-    printf("[ATA]: Initializing ATA controller...\n");
+    // printf("[ATA]: Initializing ATA controller...\n");
     
     /* Initialize primary master */
     ata_drives[0].io_base = ATA_PRIMARY_DATA;
@@ -373,7 +373,7 @@ void ata_init() {
         strcpy(ata_drives[0].block_dev.name, "hda");
         
         block_register(&ata_drives[0].block_dev);
-        printf("[ATA]: Registered hda (%llu sectors)\n", ata_drives[0].total_sectors);
+        // printf("[ATA]: Registered hda (%llu sectors)\n", ata_drives[0].total_sectors);
         ata_drive_count++;
     } else {
         printf("[ATA]: Primary master not detected\n");

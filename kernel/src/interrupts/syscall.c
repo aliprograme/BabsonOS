@@ -10,6 +10,7 @@
 #include "exec.h"
 #include "kmalloc.h"
 #include "stdio.h"
+#include "sys_mount.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -35,6 +36,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         start_line = line;
         break;
     }
+
     case SYS_CLEAR:
         Reset();
         clear_input_buffer();
@@ -356,6 +358,35 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         }
         break;
     }
+
+    case SYS_MKDIR:
+    {
+        const char *path = (const char *)regs->ebx;
+        
+        // Call our VFS routing function
+        regs->eax = vfs_mkdir(path);
+        break;
+    }
+
+    case SYS_TOUCH:
+    {
+        const char *path = (const char *)regs->ebx;
+        
+        // Call our VFS routing function
+        regs->eax = vfs_touch(path);
+        break;
+    }
+
+    case SYS_MOUNT:
+        regs->eax = sys_mount_handler(
+            (char *)regs->ebx,
+            (char *)regs->ecx,
+            (char *)regs->edx);
+        break; // Drop down to safely return (uint32_t)regs!
+
+    // case SYS_UMOUNT:
+    //     return sys_umount_handler(
+    //         (char *)regs->ebx);
 
     case SYS_HELP:
         printf("Available commands:\n");

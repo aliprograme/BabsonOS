@@ -92,7 +92,7 @@ void *createTask(void (*entry_point)(void))
     newTask->next = taskListHead->next;
     taskListHead->next = newTask;
 
-    printf("[SCHEDULER]: Registered Kernel Task %d running at address 0x%x\n", newTask->id, (uint32_t)entry_point);
+    // printf("[SCHEDULER]: Registered Kernel Task %d running at address 0x%x\n", newTask->id, (uint32_t)entry_point);
     return kmallocAdd;
 }
 
@@ -155,7 +155,7 @@ void *createUserTaskWithPageDir(
     // 0 -> 2 -> 1
     // 0 -> 3 -> 2 -> 1
     taskListHead->next = newTask;
-    printf("[SCHEDULER]: Registered User Task %d running at address 0x%x\n", newTask->id, (uint32_t)entry);
+    // printf("[SCHEDULER]: Registered User Task %d running at address 0x%x\n", newTask->id, (uint32_t)entry);
     return kmallocAdd;
 }
 
@@ -367,7 +367,7 @@ int sys_fork(void *r)
     child->next = taskListHead->next;
     taskListHead->next = child;
 
-    printf("[SCHEDULER]: Forked task %d (parent %d)\n", child->id, currentTask->id);
+    // printf("[SCHEDULER]: Forked task %d (parent %d)\n", child->id, currentTask->id);
 
     // Parent returns child's PID
     return child->id;
