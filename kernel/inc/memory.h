@@ -34,3 +34,5 @@ uint32_t pmmGetTotalFrames();
 #define PAGE_FLAG_WRITE (1 << 1)
 #define PAGE_FLAG_USER (1 << 2)
 #define PAGE_FLAG_OWNER (1 << 9)
+#define PAGE_FLAG_PWT     (1 << 3)
+#define PAGE_FLAG_PCD     (1 << 4)

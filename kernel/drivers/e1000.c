@@ -1,527 +1,440 @@
+#include "e1000.h"
 #include "stdint.h"
 #include "stdio.h"
+#include "idt.h"
+#include "memory.h"
+#include "udp.h"
 
-// Define NULL explicitly since we are in a freestanding environment
-#ifndef NULL
-#define NULL ((void*)0)
-#endif
+// =============================================================================
+// RING BUFFER STATE
+// =============================================================================
 
-// Kernel Virtual Memory Manager flags
-#define PAGE_FLAG_PRESENT 0x1
-#define PAGE_FLAG_WRITE   0x2
+static volatile struct e1000_rx_desc *volatile rx_ring = NULL;
+static volatile struct e1000_tx_desc *volatile tx_ring = NULL;
 
-// Link your kernel's core paging utilities directly
-extern void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags);
-extern void invalidate(uint32_t vaddr);
-
-// The volatile memory-mapped base pointer for hardware register structures
-static volatile uint32_t *e1000_mem_base = NULL;
-static uint8_t e1000_irq = 0;
-
-// Global storage layout for BabsonOS's network card MAC identity
-static uint8_t mac_address[6] = {0};
-
-/**
- * Macro definitions to safely read and write to the network card's MMIO registers
- */
-#define E1000_REG_WRITE(offset, value) (*(volatile uint32_t *)((uint32_t)e1000_mem_base + (offset)) = (value))
-#define E1000_REG_READ(offset)         (*(volatile uint32_t *)((uint32_t)e1000_mem_base + (offset)))
-
-// Intel e1000 Core Register Offsets
-#define E1000_REG_CTRL      0x00000   // Device Control Register
-#define E1000_REG_STATUS    0x00008   // Device Status Register
-#define E1000_REG_EERD      0x00014   // EEPROM Read Register
-#define E1000_REG_ICR       0x000C0   // Interrupt Cause Read Register
-#define E1000_REG_IMS       0x000D0   // Interrupt Mask Set Register
-#define E1000_REG_IMC       0x000D8   // Interrupt Mask Clear Register
-
-// Receive Register Offsets
-#define E1000_REG_RBAL      0x02800   // Receive Descriptor Base Low
-#define E1000_REG_RBAH      0x02804   // Receive Descriptor Base High
-#define E1000_REG_RDLEN     0x02808   // Receive Descriptor Length
-#define E1000_REG_RDH       0x02810   // Receive Descriptor Head
-#define E1000_REG_RDT       0x02818   // Receive Descriptor Tail
-#define E1000_REG_RCTL      0x00100   // Receive Control Register
-
-// Transmit Register Offsets
-#define E1000_REG_TBAL      0x03800   // Transmit Descriptor Base Low
-#define E1000_REG_TBAH      0x03804   // Transmit Descriptor Base High
-#define E1000_REG_TDLEN     0x03808   // Transmit Descriptor Length
-#define E1000_REG_TDH       0x03810   // Transmit Descriptor Head
-#define E1000_REG_TDT       0x03818   // Transmit Descriptor Tail
-#define E1000_REG_TCTL      0x00400   // Transmit Control Register
-#define E1000_REG_TIPG      0x00410   // Transmit Inter-Packet Gap
-
-// Control Register Bit Fields
-#define E1000_CTRL_ASDE     (1 << 5)  // Auto-Speed Detection Enable
-#define E1000_CTRL_SLU      (1 << 6)  // Set Link Up Bit
-#define E1000_CTRL_RST      (1 << 26) // Device Reset Bit
-
-// Receive Control Bits
-#define E1000_RCTL_EN       (1 << 1)  // Receiver Enable
-#define E1000_RCTL_SBP      (1 << 2)  // Store Bad Packets
-#define E1000_RCTL_BAM      (1 << 15) // Broadcast Accept Mode
-#define E1000_RCTL_SZ_2048  0x00000000 // Buffer size 2048 bytes
-#define E1000_RCTL_SECRC    (1 << 26) // Strip Ethernet CRC
-
-// Transmit Control Bits
-#define E1000_TCTL_EN       (1 << 1)  // Transmit Enable
-#define E1000_TCTL_PSP      (1 << 3)  // Pad Short Packets
-#define E1000_TCTL_CT_SHIFT 4         // Collision Threshold Shift
-#define E1000_TCTL_COLD_SHF 12        // Collision Distance Shift
-
-#define NUM_RX_DESCRIPTORS 128
-#define NUM_TX_DESCRIPTORS 128
-#define RX_BUFFER_SIZE     2048
-#define TX_BUFFER_SIZE     2048
-
-// Transmit Descriptor Command Bits
-#define E1000_TXD_CMD_EOP    (1 << 0)  // End of Packet
-#define E1000_TXD_CMD_IFCS   (1 << 1)  // Insert FCS (CRC)
-#define E1000_TXD_CMD_RS     (1 << 3)  // Report Status (tells hardware to set DD bit when done)
-
-// Transmit Descriptor Status Bits
-#define E1000_TXD_STAT_DD    0x01      // Descriptor Done
-
-/**
- * Intel e1000 Receive Descriptor Structural Layout (Exactly 16 bytes)
- */
-struct e1000_rx_desc {
-    uint64_t buffer_addr; // Physical address of the data buffer page
-    uint16_t length;      // Length of data packet transferred to memory
-    uint16_t checksum;    // Packet checksum
-    uint8_t  status;      // Descriptor Status
-    uint8_t  errors;      // Hardware error flags
-    uint16_t special;     // VLAN tci storage tracking
-} __attribute__((packed));
-
-/**
- * Intel e1000 Transmit Descriptor Structural Layout (Exactly 16 bytes)
- */
-struct e1000_tx_desc {
-    uint64_t buffer_addr; // Physical address of the outbound data buffer page
-    uint16_t length;      // Length of data packet to transmit
-    uint8_t  cso;         // Checksum offset
-    uint8_t  cmd;         // Transmit Command flags (e.g., EOP - End of Packet)
-    uint8_t  status;      // Descriptor Status
-    uint8_t  css;         // Checksum start field
-    uint16_t special;     // Special tracking metadata
-} __attribute__((packed));
-
-// Ring tracking structures
-static struct e1000_rx_desc *rx_ring = NULL;
-static struct e1000_tx_desc *tx_ring = NULL;
-
-// Virtual pointer memory mirrors to easily modify packet data inside kernel space
 static uint8_t *rx_buffers[NUM_RX_DESCRIPTORS];
 static uint8_t *tx_buffers[NUM_TX_DESCRIPTORS];
 
-// Index trackers
 static uint16_t rx_current_idx = 0;
 static uint16_t tx_current_idx = 0;
 
-// Internal external reference to fetch contiguous blocks from your PMM
-extern uint32_t pmmAllocPageFrame(void);
-extern void *memset(void *str, int c, size_t n);
+// =============================================================================
+// TRANSMIT PATH
+// =============================================================================
 
-// Receive Descriptor Status Bit Fields
-#define E1000_RXD_STAT_DD    (1 << 0)  // Descriptor Done (Hardware filled it)
-#define E1000_RXD_STAT_EOP   (1 << 1)  // End of Packet
-
-/**
- * Transmits a raw network frame over the wire using the TX DMA ring
- * Returns 0 on success, -1 if the transmit ring is full
- */
-int e1000_send_packet(const void *packet_data, uint16_t length) {
+int e1000_send_packet(const void *packet_data, uint16_t length)
+{
     if (length > TX_BUFFER_SIZE) {
-        printf("[E1000 TX ERROR]: Packet length exceeds maximum buffer size!\n");
+        printf("[E1000 TX ERROR]: length %u > TX_BUFFER_SIZE %u\n", length, TX_BUFFER_SIZE);
         return -1;
     }
 
-    // 1. Fetch the current tail slot index the hardware is waiting for us to populate
-    uint16_t current_idx = tx_current_idx;
+    uint16_t idx = tx_current_idx;
 
-    // 2. [Optional but Safe]: Check if the slot is currently busy/untransmitted
-    // On first boot, status is 0, but after a wrap-around, we must check for the DD bit.
-    if ((tx_ring[current_idx].cmd & E1000_TXD_CMD_RS) && !(tx_ring[current_idx].status & E1000_TXD_STAT_DD)) {
-        printf("[E1000 TX ERROR]: Transmit ring is full, hardware is lagging behind!\n");
+    if ((tx_ring[idx].cmd & E1000_TXD_CMD_RS) &&
+        !(tx_ring[idx].status & E1000_TXD_STAT_DD))
+    {
+        printf("[E1000 TX ERROR]: TX ring full at index %u\n", idx);
         return -1;
     }
 
-    // 3. Copy the packet payload directly into our pre-allocated virtual DMA memory buffer area
-    // Using a simple volatile byte copy loop to remain completely standalone/freestanding
-    volatile uint8_t *dest_buf = tx_buffers[current_idx];
-    const uint8_t *src_buf = (const uint8_t *)packet_data;
-    for (uint16_t i = 0; i < length; i++) {
-        dest_buf[i] = src_buf[i];
-    }
+    volatile uint8_t *dst = tx_buffers[idx];
+    const uint8_t    *src = (const uint8_t *)packet_data;
+    for (uint16_t i = 0; i < length; i++)
+        dst[i] = src[i];
 
-    // 4. Configure the hardware descriptor fields
-    tx_ring[current_idx].length = length;
-    tx_ring[current_idx].status = 0; // Clear old status flags
-    
-    // Command the hardware: This is the End of Packet (EOP), auto-insert the CRC Checksum (IFCS),
-    // and report back status (RS) when completely shifted onto the wire.
-    tx_ring[current_idx].cmd = (E1000_TXD_CMD_EOP | E1000_TXD_CMD_IFCS | E1000_TXD_CMD_RS);
+    tx_ring[idx].length = length;
+    tx_ring[idx].status = 0;
+    tx_ring[idx].cmd    = E1000_TXD_CMD_EOP | E1000_TXD_CMD_IFCS | E1000_TXD_CMD_RS;
 
-    // 5. Advance our local ring track pointer (wrapping around if it hits the limit)
-    tx_current_idx = (current_idx + 1) % NUM_TX_DESCRIPTORS;
+    tx_current_idx = (idx + 1) % NUM_TX_DESCRIPTORS;
 
-    // 6. Update the hardware Tail register to notify the e1000 engine to begin DMA extraction
+    __asm__ volatile("sfence" ::: "memory");
+
     E1000_REG_WRITE(E1000_REG_TDT, tx_current_idx);
-
-    return 0; // Success
+    return 0;
 }
 
-/**
- * Polls the receive ring for an incoming network packet
- * Copies data into 'buffer' up to 'max_len' bytes
- * Returns the size of the packet received, or 0 if no packet is available
- */
-uint16_t e1000_recv_packet(void *buffer, uint16_t max_len) {
-    uint16_t current_idx = rx_current_idx;
+// =============================================================================
+// INTERRUPT SERVICE ROUTINE
+// =============================================================================
 
-    // 1. Check if the hardware has marked this descriptor as "Done"
-    if (!(rx_ring[current_idx].status & E1000_RXD_STAT_DD)) {
-        return 0; // No packet available right now
+void e1000_handle_interrupt(struct InterruptRegisters *regs)
+{
+    (void)regs;
+
+    uint32_t icr = E1000_REG_READ(E1000_REG_ICR);
+
+    if (icr == 0) {
+        printf("[E1000]: Spurious interrupt\n");
+        return;
     }
 
-    // 2. Extract packet metrics
-    uint16_t packet_len = rx_ring[current_idx].length;
-    
-    // Sanity check to protect kernel memory boundaries
-    if (packet_len > max_len) {
-        packet_len = max_len;
+    if (icr & E1000_IMS_LSC)
+        printf("[E1000]: Link status change\n");
+
+    if (icr & E1000_IMS_RXT0) {
+        while (rx_ring[rx_current_idx].status & E1000_RXD_STAT_DD) {
+            uint16_t len = rx_ring[rx_current_idx].length;
+
+            ethernet_handle_packet((void *)rx_buffers[rx_current_idx], len);
+
+            rx_ring[rx_current_idx].status = 0;
+            uint16_t done = rx_current_idx;
+            rx_current_idx = (rx_current_idx + 1) % NUM_RX_DESCRIPTORS;
+            E1000_REG_WRITE(E1000_REG_RDT, done);
+        }
     }
-
-    // 3. Copy the data payload from our DMA memory slot into the target kernel buffer
-    volatile uint8_t *src_buf = rx_buffers[current_idx];
-    uint8_t *dest_buf = (uint8_t *)buffer;
-    for (uint16_t i = 0; i < packet_len; i++) {
-        dest_buf[i] = src_buf[i];
-    }
-
-    // 4. Clear the status flags so the descriptor is clean for its next hardware reuse cycle
-    rx_ring[current_idx].status = 0;
-
-    // 5. Update our internal software track pointer index
-    rx_current_idx = (current_idx + 1) % NUM_RX_DESCRIPTORS;
-
-    // 6. Update the hardware Receive Descriptor Tail (RDT) register.
-    // This lets the card know this specific slot is open again for incoming data.
-    // Note: We set it to the index *behind* the current one to maintain the ring boundary.
-    E1000_REG_WRITE(E1000_REG_RDT, current_idx);
-
-    return packet_len;
 }
 
-/**
- * Simple debug monitor to call from your kernel loop or shell task
- */
-void e1000_poll_monitor(void) {
-    uint8_t incoming_frame[2048];
-    uint16_t size = e1000_recv_packet(incoming_frame, 2048);
-
-    if (size > 0) {
-        printf("[E1000 RX]: Received a raw frame! Size: ");
-        
-        // Print size using an inline string renderer if needed, or simple feedback
-        char size_str[16];
-        int i = 0;
-        uint16_t temp = size;
-        if (temp == 0) size_str[i++] = '0';
-        while (temp > 0) {
-            size_str[i++] = (temp % 10) + '0';
-            temp /= 10;
-        }
-        // Reverse print
-        while(i > 0) {
-            char c[2] = {size_str[--i], 0};
-            printf(c);
-        }
-        printf(" bytes.\n");
-
-        // Print Destination MAC (First 6 bytes)
-        printf(" -> Dest MAC: ");
-        const char *hex_digits = "0123456789ABCDEF";
-        for (int k = 0; k < 6; k++) {
-            char hex[3] = { hex_digits[(incoming_frame[k] >> 4) & 0x0F], hex_digits[incoming_frame[k] & 0x0F], 0 };
-            printf(hex);
-            if (k < 5) printf(":");
-        }
-        printf("\n");
-    }
+void e1000_register_interrupt_handler(void)
+{
+    printf("[E1000]: Registering IRQ %d handler\n", e1000_irq);
+    irq_install_handler(e1000_irq, e1000_handle_interrupt);
+    printf("[E1000]: IRQ handler installed\n");
 }
-/**
- * Reads a 16-bit word out of the Intel e1000 non-volatile EEPROM storage
- */
-uint16_t e1000_eeprom_read(uint32_t address) {
-    uint32_t eerd = 0;
-    
-    // Pack the target address into bits 15-8 and set bit 0 (Start Read Command)
+
+// =============================================================================
+// EEPROM + MAC ADDRESS
+// =============================================================================
+
+uint16_t e1000_eeprom_read(uint32_t address)
+{
     E1000_REG_WRITE(E1000_REG_EERD, (address << 8) | 0x01);
-    
-    // Poll bit 4 (Done status flag) waiting for the read operation to complete
-    volatile int timeout = 0;
+    uint32_t eerd    = 0;
+    int      timeout = 0;
     while (!((eerd = E1000_REG_READ(E1000_REG_EERD)) & 0x10)) {
-        timeout++;
-        if (timeout > 100000) {
-            printf("[E1000]: EEPROM Read Timeout!\n");
+        if (++timeout > 100000)
             return 0;
-        }
     }
-    
-    // The requested 16-bit word is stored in the upper half of the register (bits 31-16)
     return (uint16_t)(eerd >> 16);
 }
 
-/**
- * Fetches the 6-byte hardware MAC address from the EEPROM
- */
-void e1000_fetch_mac(void) {
-    uint16_t temp = 0;
-    
-    // Read Word 0 (Bytes 0 and 1)
-    temp = e1000_eeprom_read(0);
-    mac_address[0] = (uint8_t)(temp & 0xFF);
-    mac_address[1] = (uint8_t)(temp >> 8);
-    
-    // Read Word 1 (Bytes 2 and 3)
-    temp = e1000_eeprom_read(1);
-    mac_address[2] = (uint8_t)(temp & 0xFF);
-    mac_address[3] = (uint8_t)(temp >> 8);
-    
-    // Read Word 2 (Bytes 4 and 5)
-    temp = e1000_eeprom_read(2);
-    mac_address[4] = (uint8_t)(temp & 0xFF);
-    mac_address[5] = (uint8_t)(temp >> 8);
-    
-    printf("[E1000]: Hardware MAC Address Loaded -> ");
-    
-    // Inline hex renderer for the MAC format
-    const char *hex_digits = "0123456789ABCDEF";
-    for(int i = 0; i < 6; i++) {
-        char byte_hex[3] = {0};
-        byte_hex[0] = hex_digits[(mac_address[i] >> 4) & 0x0F];
-        byte_hex[1] = hex_digits[mac_address[i] & 0x0F];
-        printf(byte_hex);
-        if(i < 5) printf(":");
-    }
-    printf("\n");
+void e1000_fetch_mac(void)
+{
+    uint16_t w;
+    w = e1000_eeprom_read(0);
+    mac_address[0] = (uint8_t)(w & 0xFF);
+    mac_address[1] = (uint8_t)(w >> 8);
+    w = e1000_eeprom_read(1);
+    mac_address[2] = (uint8_t)(w & 0xFF);
+    mac_address[3] = (uint8_t)(w >> 8);
+    w = e1000_eeprom_read(2);
+    mac_address[4] = (uint8_t)(w & 0xFF);
+    mac_address[5] = (uint8_t)(w >> 8);
+
+    printf("[E1000]: MAC = %x:%x:%x:%x:%x:%x\n",
+           mac_address[0], mac_address[1], mac_address[2],
+           mac_address[3], mac_address[4], mac_address[5]);
 }
 
-/**
- * Sets up physical DMA structures for inbound network traffic
- */
-static void e1000_init_rx(void) {
-    printf("[E1000]: Allocating memory footprints for RX Descriptor Ring...\n");
-    
-    // 1. Allocate a physical page for the 128 descriptors 
-    uint32_t rx_ring_phys = pmmAllocPageFrame();
-    uint32_t rx_ring_virt = rx_ring_phys; 
-    
-    // Map the descriptor frame page
-    memMapPage(rx_ring_virt, rx_ring_phys, PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
-    rx_ring = (struct e1000_rx_desc *)rx_ring_virt;
-    memset(rx_ring, 0, NUM_RX_DESCRIPTORS * sizeof(struct e1000_rx_desc));
-    
-    printf("[E1000]: Allocating data payload buffers for DMA access...\n");
-    
-    // 2. Populate each descriptor with a dedicated 2048-byte physical packet landing zone
+// =============================================================================
+// RX RING INIT
+// =============================================================================
+
+static void e1000_init_rx(void)
+{
+    uint32_t ring_phys = pmmAllocPageFrame();
+    uint32_t ring_virt = 0xC03A0000;
+
+    memMapPage(ring_virt, ring_phys, PAGE_FLAG_DMA_NOCACHE);
+    rx_ring = (volatile struct e1000_rx_desc *)ring_virt;
+    memset((void *)rx_ring, 0, NUM_RX_DESCRIPTORS * sizeof(struct e1000_rx_desc));
+
+    uint32_t buf_virt_base = 0xC0400000;
+
     for (int i = 0; i < NUM_RX_DESCRIPTORS; i++) {
-        uint32_t buffer_phys = pmmAllocPageFrame();
-        uint32_t buffer_virt = buffer_phys;
-        
-        memMapPage(buffer_virt, buffer_phys, PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
-        
-        rx_buffers[i] = (uint8_t *)buffer_virt;
-        rx_ring[i].buffer_addr = (uint64_t)buffer_phys;
-        rx_ring[i].status = 0; 
+        uint32_t buf_phys = pmmAllocPageFrame();
+        uint32_t buf_virt = buf_virt_base + (i * RX_BUF_PAGE_STRIDE);
+
+        memMapPage(buf_virt, buf_phys, PAGE_FLAG_DMA_NOCACHE);
+
+        rx_buffers[i]          = (uint8_t *)buf_virt;
+        rx_ring[i].buffer_addr = (uint64_t)buf_phys;
+        rx_ring[i].status      = 0;
     }
-    
-    printf("[E1000]: Writing parameters to hardware configuration registers...\n");
-    
-    // 3. Inform the card of our array's physical address footprint
-    E1000_REG_WRITE(E1000_REG_RBAL, rx_ring_phys);
-    E1000_REG_WRITE(E1000_REG_RBAH, 0);
+
+    E1000_REG_WRITE(E1000_REG_RBAL,  ring_phys);
+    E1000_REG_WRITE(E1000_REG_RBAH,  0);
     E1000_REG_WRITE(E1000_REG_RDLEN, NUM_RX_DESCRIPTORS * sizeof(struct e1000_rx_desc));
-    
-    // 4. Initialize Head and Tail markers
-    E1000_REG_WRITE(E1000_REG_RDH, 0);
-    E1000_REG_WRITE(E1000_REG_RDT, NUM_RX_DESCRIPTORS - 1);
-    
+    E1000_REG_WRITE(E1000_REG_RDH,   0);
+    E1000_REG_WRITE(E1000_REG_RDT,   NUM_RX_DESCRIPTORS - 1);
     rx_current_idx = 0;
-    
-    // 5. Fire up the Receive Engine! Enable the receiver, accept broadcasts, and strip CRC.
-    E1000_REG_WRITE(E1000_REG_RCTL, E1000_RCTL_EN | E1000_RCTL_SBP | E1000_RCTL_BAM | E1000_RCTL_SECRC | E1000_RCTL_SZ_2048);
-    
-    printf("[E1000]: Receive engine successfully armed and listening.\n");
+
+    E1000_REG_WRITE(E1000_REG_RCTL,
+                    E1000_RCTL_EN    |
+                    E1000_RCTL_SBP   |
+                    E1000_RCTL_BAM   |
+                    E1000_RCTL_SECRC |
+                    E1000_RCTL_SZ_2048);
+
+    printf("[E1000 RX INIT]: complete  ring_phys=0x%x\n", ring_phys);
 }
 
-/**
- * Sets up physical DMA structures for outbound network traffic
- */
-static void e1000_init_tx(void) {
-    printf("[E1000]: Allocating memory footprints for TX Descriptor Ring...\n");
-    
-    // 1. Allocate a physical page frame for the Transmit descriptors ring
-    uint32_t tx_ring_phys = pmmAllocPageFrame();
-    uint32_t tx_ring_virt = tx_ring_phys;
-    
-    memMapPage(tx_ring_virt, tx_ring_phys, PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
-    tx_ring = (struct e1000_tx_desc *)tx_ring_virt;
-    memset(tx_ring, 0, NUM_TX_DESCRIPTORS * sizeof(struct e1000_tx_desc));
-    
-    printf("[E1000]: Allocating outbound buffers for TX DMA data paths...\n");
-    
-    // 2. Allocate the data payload containers for outbound frames
+// =============================================================================
+// TX RING INIT
+// =============================================================================
+
+static void e1000_init_tx(void)
+{
+    uint32_t ring_phys = pmmAllocPageFrame();
+    uint32_t ring_virt = 0xC03B0000;
+
+    memMapPage(ring_virt, ring_phys, PAGE_FLAG_DMA_NOCACHE);
+    tx_ring = (volatile struct e1000_tx_desc *)ring_virt;
+    memset((void *)tx_ring, 0, NUM_TX_DESCRIPTORS * sizeof(struct e1000_tx_desc));
+
+    uint32_t buf_virt_base = 0xC0500000;
+
     for (int i = 0; i < NUM_TX_DESCRIPTORS; i++) {
-        uint32_t buffer_phys = pmmAllocPageFrame();
-        uint32_t buffer_virt = buffer_phys;
-        
-        memMapPage(buffer_virt, buffer_phys, PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
-        
-        tx_buffers[i] = (uint8_t *)buffer_virt;
-        tx_ring[i].buffer_addr = (uint64_t)buffer_phys;
-        tx_ring[i].status = 0;
-        tx_ring[i].cmd = 0;
+        uint32_t buf_phys = pmmAllocPageFrame();
+        uint32_t buf_virt = buf_virt_base + (i * TX_BUF_PAGE_STRIDE);
+
+        memMapPage(buf_virt, buf_phys, PAGE_FLAG_DMA_NOCACHE);
+
+        tx_buffers[i] = (uint8_t *)buf_virt;
+        memset(tx_buffers[i], 0, TX_BUFFER_SIZE);
+
+        tx_ring[i].buffer_addr = (uint64_t)buf_phys;
+        tx_ring[i].status      = 0;
+        tx_ring[i].cmd         = 0;
     }
-    
-    printf("[E1000]: Configuring Transmit base configurations to MMIO registers...\n");
-    
-    // 3. Point the hardware base address pointers to our physical TX ring boundary
-    E1000_REG_WRITE(E1000_REG_TBAL, tx_ring_phys);
-    E1000_REG_WRITE(E1000_REG_TBAH, 0);
+
+    E1000_REG_WRITE(E1000_REG_TBAL,  ring_phys);
+    E1000_REG_WRITE(E1000_REG_TBAH,  0);
     E1000_REG_WRITE(E1000_REG_TDLEN, NUM_TX_DESCRIPTORS * sizeof(struct e1000_tx_desc));
-    
-    // 4. Zero out the Head and Tail tracking points
-    E1000_REG_WRITE(E1000_REG_TDH, 0);
-    E1000_REG_WRITE(E1000_REG_TDT, 0);
-    
+    E1000_REG_WRITE(E1000_REG_TDH,   0);
+    E1000_REG_WRITE(E1000_REG_TDT,   0);
     tx_current_idx = 0;
-    
-    // 5. Establish the standard IEEE 802.3 Inter-Packet Gap parameters (IPG)
-    // Values derived from standard hardware datasheets for 10/100/1000 backplanes
+
     E1000_REG_WRITE(E1000_REG_TIPG, 0x0060200A);
-    
-    // 6. Turn on Transmit Control options: Enable transmission (EN) and pad short packets (PSP)
-    // Configure default Collision Threshold (0xF) and Collision Distance (0x40)
-    uint32_t tctl = E1000_TCTL_EN | E1000_TCTL_PSP |
-                    (0x0F << E1000_TCTL_CT_SHIFT) |
-                    (0x40 << E1000_TCTL_COLD_SHF);
-                    
+
+    uint32_t tctl =
+        E1000_TCTL_EN                   |
+        E1000_TCTL_PSP                  |
+        (0x0F << E1000_TCTL_CT_SHIFT)   |
+        (0x40 << E1000_TCTL_COLD_SHF);
     E1000_REG_WRITE(E1000_REG_TCTL, tctl);
-    
-    printf("[E1000]: Transmit engine successfully initialized and ready.\n");
+
+    printf("[E1000 TX INIT]: complete  ring_phys=0x%x\n", ring_phys);
 }
 
-/**
- * Resets the e1000 hardware channels safely
- */
-static void e1000_reset(void) {
-    printf("[E1000]: Masking device interrupts for hardware reset...\n");
-    
-    // 1. Disable all interrupts by writing 0xFFFFFFFF to the Interrupt Mask Clear register
+// =============================================================================
+// DEVICE RESET
+// =============================================================================
+
+static void e1000_reset(void)
+{
     E1000_REG_WRITE(E1000_REG_IMC, 0xFFFFFFFF);
-    
-    // 2. Clear existing interrupt status flags by reading the Cause register
     (void)E1000_REG_READ(E1000_REG_ICR);
-    
-    printf("[E1000]: Issuing global hardware reset command bit...\n");
-    
-    // 3. Read current Control register state, set the Reset (RST) bit, and write it back
+
     uint32_t ctrl = E1000_REG_READ(E1000_REG_CTRL);
     E1000_REG_WRITE(E1000_REG_CTRL, ctrl | E1000_CTRL_RST);
-    
-    // 4. Wait for the hardware to clear the RST bit (indicating reset completion)
+
     volatile int delay = 0;
     while (E1000_REG_READ(E1000_REG_CTRL) & E1000_CTRL_RST) {
-        delay++;
-        if (delay > 100000) {
-            printf("[E1000]: Warning - Hardware reset bit timed out!\n");
-            break;
-        }
+        if (++delay > 100000) break;
     }
-    
-    printf("[E1000]: Hardware reset completed. Configuring link parameters...\n");
-    
-    // 5. Re-disable interrupts (some cards re-enable defaults after a reset)
+
     E1000_REG_WRITE(E1000_REG_IMC, 0xFFFFFFFF);
     (void)E1000_REG_READ(E1000_REG_ICR);
-    
-    // 6. Force Set Link Up (SLU) and Auto-Speed Detection (ASDE) to establish the network link
+
     ctrl = E1000_REG_READ(E1000_REG_CTRL);
     E1000_REG_WRITE(E1000_REG_CTRL, ctrl | E1000_CTRL_SLU | E1000_CTRL_ASDE);
+    printf("[E1000]: Reset complete\n");
 }
 
-/**
- * Main initialization entry point called by the PCI scanner
- */
-void e1000_init(uint32_t phys_bar0, uint8_t irq_line) {
-    printf("[E1000]: Initializing Intel Gigabit Network Controller...\n");
-    
-    // Save the IRQ line for the upcoming IDT handling step
+// =============================================================================
+// CHECKSUM (RFC 1071)
+// =============================================================================
+
+uint16_t internet_checksum(void *addr, int count)
+{
+    uint32_t  sum = 0;
+    uint16_t *ptr = (uint16_t *)addr;
+
+    while (count > 1) { sum += *ptr++; count -= 2; }
+    if (count > 0)     sum += *(uint8_t *)ptr;
+
+    while (sum >> 16)
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    return (uint16_t)(~sum);
+}
+
+// =============================================================================
+// NETWORK STACK — ETHERNET (L2)
+// =============================================================================
+
+void ethernet_handle_packet(void *packet_data, uint16_t length)
+{
+    if (length < sizeof(struct eth_header))
+        return;
+
+    struct eth_header *eth   = (struct eth_header *)packet_data;
+    uint16_t           etype = ntohs(eth->ethertype);
+
+    void    *payload = (uint8_t *)packet_data + sizeof(struct eth_header);
+    uint16_t plen    = length - sizeof(struct eth_header);
+
+    if      (etype == ETH_TYPE_ARP)  arp_handle_packet(payload, plen);
+    else if (etype == ETH_TYPE_IPV4) ip_handle_packet(payload, plen);
+}
+
+// =============================================================================
+// NETWORK STACK — ARP
+// =============================================================================
+
+void arp_handle_packet(void *payload, uint16_t length)
+{
+    if (length < sizeof(struct arp_packet))
+        return;
+
+    struct arp_packet *arp = (struct arp_packet *)payload;
+
+    // Learn the sender's IP->MAC unconditionally on every ARP packet we see.
+    // This means the cache is warm before the first UDP datagram arrives,
+    // so udp_send() can reply immediately without a separate ARP exchange.
+    arp_cache_update(arp->sender_ip, arp->sender_mac);
+
+    if (ntohs(arp->hardware_type) != 1)              return;
+    if (ntohs(arp->protocol_type) != ETH_TYPE_IPV4)  return;
+    if (ntohs(arp->operation)     != ARP_OP_REQUEST)  return;
+    if (arp->target_ip            != KERNEL_STATIC_IP) return;
+
+    printf("[ARP]: request for our IP sending reply\n");
+
+    uint8_t frame[sizeof(struct eth_header) + sizeof(struct arp_packet)];
+    struct eth_header *rep_eth = (struct eth_header *)frame;
+    struct arp_packet *rep_arp = (struct arp_packet *)(frame + sizeof(struct eth_header));
+
+    for (int i = 0; i < 6; i++) {
+        rep_eth->dest_mac[i] = arp->sender_mac[i];
+        rep_eth->src_mac[i]  = mac_address[i];
+    }
+    rep_eth->ethertype = htons(ETH_TYPE_ARP);
+
+    rep_arp->hardware_type  = htons(1);
+    rep_arp->protocol_type  = htons(ETH_TYPE_IPV4);
+    rep_arp->hw_addr_len    = 6;
+    rep_arp->proto_addr_len = 4;
+    rep_arp->operation      = htons(ARP_OP_REPLY);
+    for (int i = 0; i < 6; i++) {
+        rep_arp->sender_mac[i] = mac_address[i];
+        rep_arp->target_mac[i] = arp->sender_mac[i];
+    }
+    rep_arp->sender_ip = KERNEL_STATIC_IP;
+    rep_arp->target_ip = arp->sender_ip;
+
+    e1000_send_packet(frame, sizeof(frame));
+}
+
+// =============================================================================
+// NETWORK STACK — IPv4 (L3)
+// =============================================================================
+
+void ip_handle_packet(void *payload, uint16_t length)
+{
+    if (length < sizeof(struct ip_header))
+        return;
+
+    struct ip_header *ip = (struct ip_header *)payload;
+
+    if (ip->dest_ip != KERNEL_STATIC_IP)
+        return;
+
+    uint8_t  ihl      = (ip->version_ihl & 0x0F) * 4;
+    void    *next     = (uint8_t *)payload + ihl;
+    uint16_t next_len = ntohs(ip->total_length) - ihl;
+
+    if      (ip->protocol == PROTO_ICMP) icmp_handle_packet(next, next_len, ip);
+    else if (ip->protocol == PROTO_UDP)  udp_handle_packet(next, next_len, ip);
+    else printf("[IP]: unhandled protocol %u\n", ip->protocol);
+}
+
+// =============================================================================
+// NETWORK STACK — ICMP
+// =============================================================================
+
+void icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
+{
+    if (length < sizeof(struct icmp_packet))
+        return;
+
+    struct icmp_packet *icmp = (struct icmp_packet *)payload;
+    if (icmp->type != 8)
+        return;
+
+    uint16_t ip_total   = ntohs(ip_hdr->total_length);
+    uint16_t frame_size = sizeof(struct eth_header) + ip_total;
+
+    if (frame_size > TX_BUFFER_SIZE)
+        return;
+
+    uint8_t reply[TX_BUFFER_SIZE];
+    struct eth_header  *rep_eth  = (struct eth_header *)reply;
+    struct ip_header   *rep_ip   =
+        (struct ip_header *)(reply + sizeof(struct eth_header));
+    struct icmp_packet *rep_icmp =
+        (struct icmp_packet *)((uint8_t *)rep_ip +
+                               ((ip_hdr->version_ihl & 0x0F) * 4));
+
+    uint8_t *s = (uint8_t *)ip_hdr;
+    uint8_t *d = (uint8_t *)rep_ip;
+    for (uint16_t i = 0; i < ip_total; i++)
+        d[i] = s[i];
+
+    struct eth_header *orig_eth =
+        (struct eth_header *)((uint8_t *)ip_hdr - sizeof(struct eth_header));
+    for (int i = 0; i < 6; i++) {
+        rep_eth->dest_mac[i] = orig_eth->src_mac[i];
+        rep_eth->src_mac[i]  = mac_address[i];
+    }
+    rep_eth->ethertype = htons(ETH_TYPE_IPV4);
+
+    rep_ip->src_ip          = KERNEL_STATIC_IP;
+    rep_ip->dest_ip         = ip_hdr->src_ip;
+    rep_ip->time_to_live    = 64;
+    rep_ip->header_checksum = 0;
+    rep_ip->header_checksum = internet_checksum(rep_ip,
+                                  (ip_hdr->version_ihl & 0x0F) * 4);
+
+    rep_icmp->type     = 0;
+    rep_icmp->code     = 0;
+    rep_icmp->checksum = 0;
+    uint16_t icmp_len  = ip_total - (uint16_t)((ip_hdr->version_ihl & 0x0F) * 4);
+    rep_icmp->checksum = internet_checksum(rep_icmp, icmp_len);
+
+    e1000_send_packet(reply, frame_size);
+}
+
+// =============================================================================
+// DRIVER ENTRY POINT
+// =============================================================================
+
+void e1000_init(uint32_t phys_bar0, uint8_t irq_line)
+{
+    printf("[E1000]: init  BAR0=0x%x  IRQ=%u\n", phys_bar0, irq_line);
     e1000_irq = irq_line;
-    
-    // 0xFEBC0000 matches your read physical base area cleanly
-    uint32_t virt_base = 0xFEBC0000; 
-    printf("[E1000]: Mapping 128KB MMIO register space (32 Virtual Pages)...\n");
-    
-    for (uint32_t i = 0; i < 32; i++) {
-        uint32_t current_phys = phys_bar0 + (i * 0x1000);
-        uint32_t current_virt = virt_base + (i * 0x1000);
-        memMapPage(current_virt, current_phys, PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
-    }
-    
+
+    uint32_t virt_base = 0xFEBC0000;
+    for (uint32_t i = 0; i < 32; i++)
+        memMapPage(virt_base + (i * 0x1000),
+                   phys_bar0 + (i * 0x1000),
+                   PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE);
     e1000_mem_base = (volatile uint32_t *)virt_base;
-    printf("[E1000]: Hardware registers successfully virtualized to 0xFEBC0000\n");
-    
-    // Silence unused variable warning elegantly
-    (void)e1000_irq;
 
-    // Fire off the hardware configuration reset sequence
     e1000_reset();
-    
-    // Read the Device Status Register again to verify post-reset state
-    uint32_t status = E1000_REG_READ(E1000_REG_STATUS);
-    
-    printf("[E1000]: Post-Reset Hardware Status Register: 0x");
-    const char *hex_digits = "0123456789ABCDEF";
-    char status_hex[9] = {0};
-    for(int i = 7; i >= 0; i--) {
-        status_hex[7 - i] = hex_digits[(status >> (i * 4)) & 0x0F];
-    }
-    printf(status_hex);
-    printf("\n");
-
-    if (status & (1 << 1)) {
-        printf("[E1000]: Hardware Status Verification -> LINK IS UP!\n");
-    } else {
-        printf("[E1000]: Hardware Status Verification -> LINK IS DOWN.\n");
-    }
-
-    // Read and print out the MAC Address
     e1000_fetch_mac();
-    
-    // Initialize the Ring Buffer Pipelines for DMA Operations
     e1000_init_rx();
     e1000_init_tx();
-    
-    printf("[E1000]: Base driver structures successfully online!\n");
 
-    printf("[E1000]: Sending raw test broadcast frame...\n");
-    
-    // Construct a basic 64-byte dummy Ethernet frame
-    // Destination: Broadcast (FF:FF:FF:FF:FF:FF)
-    // Source: Your card's MAC address (52:54:00:12:34:56)
-    // Type: 0x0800 (IPv4 dummy header placeholder)
-    uint8_t test_frame[64];
-    for(int i = 0; i < 6; i++)  test_frame[i] = 0xFF;             // Dest
-    for(int i = 0; i < 6; i++)  test_frame[i+6] = mac_address[i]; // Source
-    test_frame[12] = 0x08; test_frame[13] = 0x00;                 // Type
-    for(int i = 14; i < 64; i++) test_frame[i] = 0xAB;            // Dummy Payload data
+    e1000_register_interrupt_handler();
 
-    if (e1000_send_packet(test_frame, 64) == 0) {
-        printf("[E1000]: Test frame injected into the ring successfully!\n");
-    }
+    E1000_REG_WRITE(E1000_REG_IMS, E1000_IMS_RXT0 | E1000_IMS_TXDW | E1000_IMS_LSC);
+    (void)E1000_REG_READ(E1000_REG_ICR);
+
+    printf("[E1000]: driver online on IRQ %d\n", e1000_irq);
+
+    udp_init();
+    udp_bind(1234, udp_echo_service);
 }

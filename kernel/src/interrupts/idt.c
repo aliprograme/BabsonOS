@@ -17,7 +17,7 @@ extern void idt_flush();
 
 void initIdt()
 {
-    idtp.limit = sizeof(idt_entry) * 256 - 1; 
+    idtp.limit = sizeof(idt_entry) * 256 - 1;
     idtp.base = (uint32_t)&idt;
 
     memset(&idt, 0, sizeof(idt_entry) * 256);
@@ -33,8 +33,9 @@ void initIdt()
     outPortB(0x21, 0x0);
     outPortB(0xA1, 0x0);
 
-    for (int i = 0; i < 32; i++) setIdtGate(i, 0, 0x08, 0x8E); // Placeholders
-    
+    for (int i = 0; i < 32; i++)
+        setIdtGate(i, 0, 0x08, 0x8E); // Placeholders
+
     setIdtGate(0, (uint32_t)isr0, 0x08, 0x8E);
     setIdtGate(1, (uint32_t)isr1, 0x08, 0x8E);
     setIdtGate(2, (uint32_t)isr2, 0x08, 0x8E);
@@ -85,8 +86,8 @@ void initIdt()
     setIdtGate(46, (uint32_t)irq14, 0x08, 0x8E);
     setIdtGate(47, (uint32_t)irq15, 0x08, 0x8E);
 
-    setIdtGate(128, (uint32_t)isr128, 0x08, 0x8E); 
-    setIdtGate(177, (uint32_t)isr177, 0x08, 0x8E); 
+    setIdtGate(128, (uint32_t)isr128, 0x08, 0x8E);
+    setIdtGate(177, (uint32_t)isr177, 0x08, 0x8E);
 
     idt_flush((uint32_t)&idtp);
 }
@@ -97,10 +98,13 @@ void setIdtGate(uint8_t num, uint32_t base, uint16_t sel, uint8_t flags)
     idt[num].base_high = (base >> 16) & 0xFFFF;
     idt[num].sel = sel;
     idt[num].always0 = 0;
-    
-    if (num == 128 || num == 177) {
+
+    if (num == 128 || num == 177)
+    {
         idt[num].flags = flags | 0x60;
-    } else {
+    }
+    else
+    {
         idt[num].flags = flags;
     }
 }
@@ -128,7 +132,8 @@ uint32_t isr_handler(struct InterruptRegisters *regs)
         print(exception_messages[regs->int_no]);
         print("\n");
         print("Exception! System Halted\n");
-        for (;;) ;
+        for (;;)
+            ;
     }
     else if (regs->int_no == 128 || regs->int_no == 177)
     {
@@ -139,18 +144,33 @@ uint32_t isr_handler(struct InterruptRegisters *regs)
 
 void *irq_routines[16] = {0};
 
-void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r)) { irq_routines[irq] = handler; }
+void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r)) 
+{ 
+    // printf("DEBUD: irq hander address %p , irq number %d \n",handler,irq);
+    irq_routines[irq] = handler;
+
+ }
 
 void irq_uninstall_handler(int irq) { irq_routines[irq] = 0; }
 
 uint32_t irq_handler(struct InterruptRegisters *regs)
 {
-    void (*handler)(struct InterruptRegisters *regs) = irq_routines[regs->int_no - 32];
-    if (handler) handler(regs);
 
-    if (regs->int_no >= 40) outPortB(0xA0, 0x20);
+    int irq = regs->int_no - 32;
+
+    // printf("[IRQ]: Fired IRQ %d\n", irq);
+
+    void (*handler)(struct InterruptRegisters *regs) = irq_routines[irq];
+    if (handler)
+        handler(regs);
+    else
+        printf("[IRQ]: No handler for IRQ %d\n", irq);
+
+    if (regs->int_no >= 40)
+        outPortB(0xA0, 0x20);
     outPortB(0x20, 0x20);
 
-    if (regs->int_no == 32) return schedule((uint32_t)regs);
+    if (regs->int_no == 32)
+        return schedule((uint32_t)regs);
     return (uint32_t)regs;
 }

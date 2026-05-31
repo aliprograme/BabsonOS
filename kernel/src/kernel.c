@@ -19,8 +19,8 @@
 #include "ata.h"
 #include "vfs.h"
 #include "ext2.h"
-#include "mbr.h"     // Added to gain access to block_scan_partitions
-#include "dev.h"   // Added to reference devfs interfaces cleanly
+#include "mbr.h" // Added to gain access to block_scan_partitions
+#include "dev.h" // Added to reference devfs interfaces cleanly
 #include "e1000.h"
 
 RTC_Time time;
@@ -108,11 +108,12 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
 
     // Fetch the primary master IDE channel device initialized inside your ATA module
     // Note: Adjust the symbol identifier name matching your native ata.c declarations (e.g., ata_get_device(0))
-    block_device_t *primary_master = ata_get_device(0); 
-    if (primary_master) {
+    block_device_t *primary_master = ata_get_device(0);
+    if (primary_master)
+    {
         // Register the raw block target node into devfs as /dev/hda
         vfs_register_block_device("hda", primary_master);
-        
+
         // Scan its layout at sector 0 to automatically spin out /dev/hda1, /dev/hda2, etc.
         block_scan_partitions(primary_master, "hda");
     }
@@ -139,12 +140,26 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     clear_input_buffer();
     redraw_line();
 
+    // printf("\n--- STARTING INTERRUPT DIAGNOSTIC CHECKS ---\n");
+
+    // // TEST 1: Test your software interrupt gate
+    // debug_trigger_e1000_interrupt_soft();
+
+    // // Give it a brief moment to print or process
+    // for(volatile int i = 0; i < 5000000; i++);
+
+    // // TEST 2: Test if QEMU's e1000 hardware block is talking to your PIC
+    // debug_trigger_e1000_via_nic();
+
+    // printf("--- DIAGNOSTIC CHECKS COMPLETE ---\n\n");
+
     // Re-enable hardware interrupts on the CPU core explicitly before dropping into the loop
     __asm__ __volatile__("sti");
 
     // This thread becomes the primary "Task 0" idle loop supervisor
     while (1)
     {
+        // e1000_poll_once();
         __asm__ __volatile__("hlt");
     }
 }

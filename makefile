@@ -4,6 +4,7 @@
 INC_DIR = ./kernel/inc
 SRC_DIR = ./kernel/src
 DRIVERS_DIR = ./kernel/drivers
+NET_DIR = ./kernel/networking
 BUILD_DIR = ./build
 USER_DIR = ./user
 
@@ -46,7 +47,9 @@ rtc.o \
 vfs.o dev.o syscall.o \
 pipe.o ramdisk.o keyboard_buffer.o \
 ata.o block.o ext2.o ext2_vfs.o \
-sys_mount.o mbr.o pci.o e1000.o
+sys_mount.o mbr.o pci.o e1000.o \
+udp.o 
+# ethernet.o arp.o ipv4.o icmp.o udp.o
 
 # =========================
 # DEFAULT TARGET
@@ -101,6 +104,11 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/mbr.c -o mbr.o
 	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/pci.c -o pci.o
 	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/e1000.c -o e1000.o
+# 	$(CC) $(CFLAGS) -c $(NET_DIR)/ethernet.c -o ethernet.o
+# 	$(CC) $(CFLAGS) -c $(NET_DIR)/arp.c -o arp.o
+# 	$(CC) $(CFLAGS) -c $(NET_DIR)/ipv4.c -o ipv4.o
+# 	$(CC) $(CFLAGS) -c $(NET_DIR)/icmp.c -o icmp.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/udp.c -o udp.o
 
 # =========================
 # ASM (BOOT CODE)
@@ -173,10 +181,10 @@ copy_programs: disk_image
 # =========================
 run:
 	qemu-system-i386 \
-	-cdrom kernel.iso \
-	-drive file=disk.img,format=raw,if=ide \
-	-device e1000,netdev=net0 \
-	-netdev user,id=net0 \
-	-boot order=d
+    -cdrom kernel.iso \
+    -drive file=disk.img,format=raw,if=ide \
+    -device e1000,netdev=net0 \
+    -netdev tap,id=net0,ifname=tap0,script=no,downscript=no \
+    -boot order=d
 
 .PHONY: all clean boot kernel link image prepare disk_image copy_programs run
