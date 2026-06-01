@@ -1,30 +1,26 @@
 #ifndef E1000_H
 #define E1000_H
 
-#include "stdint.h"
+#include <stdint.h>
 #include "util.h"
+
 // =============================================================================
 // KERNEL VIRTUAL MEMORY MANAGER FLAGS
 // =============================================================================
 
-// PWT + PCD: write-through + cache-disable so DMA writes land directly in RAM,
-// bypassing the CPU cache entirely.  Critical for DMA ring buffers.
 #define PAGE_FLAG_DMA_NOCACHE \
     (PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE | PAGE_FLAG_USER | PAGE_FLAG_PWT | PAGE_FLAG_PCD)
 
 // =============================================================================
-// IP / BYTE-ORDER HELPERS
+// IP / BYTE-ORDER HELPERS (shared across network stack)
 // =============================================================================
-//
-// MAKE_IP produces a 32-bit value in network byte order (big-endian bit pattern)
-// so it matches raw wire data read directly into a uint32_t on little-endian x86.
-// 192.168.1.50 → 0xC0A80132.
-//
-// AFTER (correct — little-endian value, matches x86 uint32_t cast of wire bytes):
+
 #define MAKE_IP(a,b,c,d) \
     ((uint32_t)(((uint32_t)(d)<<24)|((uint32_t)(c)<<16)|((uint32_t)(b)<<8)|(uint32_t)(a)))
 
-#define KERNEL_STATIC_IP  MAKE_IP(192, 168, 1, 50)   // 0xC0A80132
+#define KERNEL_STATIC_IP       MAKE_IP(192, 168, 1, 50)   // 0xC0A80132
+#define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)  // 0xFFFFFF00
+#define KERNEL_DEFAULT_GATEWAY MAKE_IP(192, 168, 1, 1)    // 0xC0A80101
 
 #define htons(v) ((uint16_t)((((v)&0xFF00U)>>8)|(((v)&0x00FFU)<<8)))
 #define ntohs(v) htons(v)
@@ -43,7 +39,7 @@
     (*(volatile uint32_t *)((uint32_t)e1000_mem_base+(off)))
 
 // =============================================================================
-// ETHERNET / ARP / IP CONSTANTS
+// ETHERNET / ARP / IP CONSTANTS (shared)
 // =============================================================================
 
 #define ETH_TYPE_ARP   0x0806
@@ -51,15 +47,16 @@
 #define ARP_OP_REQUEST 1
 #define ARP_OP_REPLY   2
 #define PROTO_ICMP     1
-#define PROTO_UDP 17
+#define PROTO_UDP      17
+#define PROTO_TCP      6
 
 // =============================================================================
-// DRIVER-GLOBAL STATE
+// DRIVER-GLOBAL STATE (extern — defined in e1000.c)
 // =============================================================================
 
-static volatile uint32_t *e1000_mem_base = NULL;
-static uint8_t  e1000_irq = 0;
-static uint8_t  mac_address[6] = {0};
+extern volatile uint32_t *e1000_mem_base;
+extern uint8_t  e1000_irq;
+extern uint8_t  mac_address[6];
 
 // =============================================================================
 // REGISTER OFFSETS
@@ -126,27 +123,13 @@ static uint8_t  mac_address[6] = {0};
 #define NUM_RX_DESCRIPTORS 128
 #define NUM_TX_DESCRIPTORS 128
 
-// Each buffer occupies exactly one 4 KiB page.
-//
-// *** ROOT CAUSE FIX ***
-// The original code used RX_BUFFER_SIZE = 2048 as the virtual address stride,
-// so consecutive slots (0,1), (2,3), … shared the same 4 KiB page.  When slot 1
-// called memMapPage() it remapped the page already used by slot 0, pointing it at
-// a different physical frame.  The hardware's DMA for slot 0 still targeted the
-// old physical frame, while the CPU read the newly mapped one — which was
-// freshly zeroed — producing the all-zero buffer contents seen in the debug output.
-//
-// Fix: stride virtual addresses by one full page (0x1000) per slot.  The NIC
-// only needs 2048 bytes per buffer, but every slot gets its own dedicated page
-// so mappings never alias.
-//
-#define RX_BUFFER_SIZE    2048      // NIC writes at most this many bytes per slot
-#define TX_BUFFER_SIZE    2048      // We never send more than this per frame
-#define RX_BUF_PAGE_STRIDE 0x1000  // Virtual address step between RX buffer slots
-#define TX_BUF_PAGE_STRIDE 0x1000  // Virtual address step between TX buffer slots
+#define RX_BUFFER_SIZE     2048
+#define TX_BUFFER_SIZE     2048
+#define RX_BUF_PAGE_STRIDE 0x1000
+#define TX_BUF_PAGE_STRIDE 0x1000
 
 // =============================================================================
-// DESCRIPTOR STRUCTURES (must be exactly 16 bytes)
+// DESCRIPTOR STRUCTURES
 // =============================================================================
 
 struct e1000_rx_desc {
@@ -169,69 +152,17 @@ struct e1000_tx_desc {
 } __attribute__((packed));
 
 // =============================================================================
-// PROTOCOL HEADERS
+// DRIVER API (exposed to rest of kernel)
 // =============================================================================
 
-struct eth_header {
-    uint8_t  dest_mac[6];
-    uint8_t  src_mac[6];
-    uint16_t ethertype;
-} __attribute__((packed));
-
-struct arp_packet {
-    uint16_t hardware_type;
-    uint16_t protocol_type;
-    uint8_t  hw_addr_len;
-    uint8_t  proto_addr_len;
-    uint16_t operation;
-    uint8_t  sender_mac[6];
-    uint32_t sender_ip;
-    uint8_t  target_mac[6];
-    uint32_t target_ip;
-} __attribute__((packed));
-
-struct ip_header {
-    uint8_t  version_ihl;
-    uint8_t  type_of_service;
-    uint16_t total_length;
-    uint16_t identification;
-    uint16_t flags_fragment;
-    uint8_t  time_to_live;
-    uint8_t  protocol;
-    uint16_t header_checksum;
-    uint32_t src_ip;
-    uint32_t dest_ip;
-} __attribute__((packed));
-
-struct icmp_packet {
-    uint8_t  type;
-    uint8_t  code;
-    uint16_t checksum;
-    uint16_t id;
-    uint16_t sequence;
-} __attribute__((packed));
-
-// =============================================================================
-// FORWARD DECLARATIONS
-// =============================================================================
-
-void     ethernet_handle_packet(void *packet_data, uint16_t length);
-void     arp_handle_packet(void *payload, uint16_t length);
-void     ip_handle_packet(void *payload, uint16_t length);
-void     icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr);
-uint16_t internet_checksum(void *addr, int count);
-
-// Expose the initialization routine to the PCI Scanner
 void e1000_init(uint32_t phys_bar0, uint8_t irq_line);
-
-// Expose the transmission routine to your future network stack
-int e1000_send_packet(const void *packet_data, uint16_t length);
-
-// Expose the polling function so your main loop can call it
+int  e1000_send_packet(const void *packet_data, uint16_t length);
 void e1000_poll_once(void);
 
 void debug_trigger_e1000_interrupt_soft(void);
-
 void debug_trigger_e1000_via_nic(void);
+
+// Shared utility
+uint16_t internet_checksum(void *addr, int count);
 
 #endif

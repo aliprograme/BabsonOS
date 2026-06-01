@@ -1,5 +1,9 @@
 #include "stdint.h"
 #include "stdio.h"
+#include "udp.h"
+#include "tcp.h"
+#include "ksocket.h"
+#include "dns.h"
 
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA 0xCFC
@@ -96,8 +100,8 @@ void pci_scan_bus(void)
 
             uint16_t device = pci_get_device_id(bus, slot, 0);
 
-            printf("Found PCI Device -> Vendor: %x",vendor);
-            printf(" | Device: %x \n",device);
+            printf("Found PCI Device -> Vendor: %x", vendor);
+            printf(" | Device: %x \n", device);
 
             // Handle our specific target card profile
             // Handle our specific target card profile
@@ -110,11 +114,11 @@ void pci_scan_bus(void)
                 // -------------------------------------------------------------
                 // Offset 0x04 contains the Command Register (lower 16-bits)
                 uint32_t pci_cmd_reg = pci_read_config_dword(bus, slot, 0, 0x04);
-                
+
                 // Bit 1: Memory Space Access Enable
                 // Bit 2: Bus Master Enable (Crucial for the NIC to perform DMA!)
                 pci_cmd_reg |= (1 << 1) | (1 << 2);
-                
+
                 pci_write_config_dword(bus, slot, 0, 0x04, pci_cmd_reg);
                 printf("    [PCI CMD]: Bus Mastering & MMIO Access bits enabled.\n");
                 // -------------------------------------------------------------
@@ -134,6 +138,14 @@ void pci_scan_bus(void)
 
                 // Fire up the e1000 initialization pipeline!
                 e1000_init(mem_base, irq);
+                udp_init();
+                udp_bind(1234, udp_echo_service);
+
+                tcp_init();
+                tcp_listen(80, http_on_data, http_on_close);
+
+                ksocket_init();
+                dns_init();
             }
         }
     }

@@ -48,8 +48,8 @@ vfs.o dev.o syscall.o \
 pipe.o ramdisk.o keyboard_buffer.o \
 ata.o block.o ext2.o ext2_vfs.o \
 sys_mount.o mbr.o pci.o e1000.o \
-udp.o 
-# ethernet.o arp.o ipv4.o icmp.o udp.o
+udp.o tcp.o ksocket.o dns.o \
+ethernet.o arp.o ipv4.o icmp.o 
 
 # =========================
 # DEFAULT TARGET
@@ -104,11 +104,15 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/mbr.c -o mbr.o
 	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/pci.c -o pci.o
 	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/e1000.c -o e1000.o
-# 	$(CC) $(CFLAGS) -c $(NET_DIR)/ethernet.c -o ethernet.o
-# 	$(CC) $(CFLAGS) -c $(NET_DIR)/arp.c -o arp.o
-# 	$(CC) $(CFLAGS) -c $(NET_DIR)/ipv4.c -o ipv4.o
-# 	$(CC) $(CFLAGS) -c $(NET_DIR)/icmp.c -o icmp.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/ethernet.c -o ethernet.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/arp.c -o arp.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/ipv4.c -o ipv4.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/icmp.c -o icmp.o
 	$(CC) $(CFLAGS) -c $(NET_DIR)/udp.c -o udp.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/tcp.c -o tcp.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/ksocket.c -o ksocket.o
+	$(CC) $(CFLAGS) -c $(NET_DIR)/dns.c -o dns.o
+
 
 # =========================
 # ASM (BOOT CODE)

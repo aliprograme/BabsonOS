@@ -2,10 +2,10 @@
 #define ICMP_H
 
 #include "stdint.h"
+#include "ipv4.h"       // for struct ip_header
 
-#define PROTO_ICMP     1
-
-struct ip_header;
+// #define PROTO_ICMP     1
+// struct ip_header;
 
 struct icmp_packet {
     uint8_t  type;

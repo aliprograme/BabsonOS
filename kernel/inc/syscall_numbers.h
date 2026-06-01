@@ -32,5 +32,14 @@
 #define SYS_MOUNT 28
 #define SYS_UMOUNT 29
 #define SYS_TOUCH 30
+#define SYS_SOCKET      31
+#define SYS_CONNECT     32
+#define SYS_SEND        33
+#define SYS_RECV        34
+#define SYS_BIND        35
+#define SYS_LISTEN      36
+#define SYS_ACCEPT      37
+#define SYS_DNS_RESOLVE 38
+
 
 #endif

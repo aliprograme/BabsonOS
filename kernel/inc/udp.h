@@ -40,11 +40,12 @@ struct ip_header;
 // Checksum covers a 12-byte pseudo-header prepended in software (see udp.c).
 // =============================================================================
 
-struct udp_header {
+struct udp_header
+{
     uint16_t src_port;
     uint16_t dst_port;
-    uint16_t length;    // sizeof(udp_header) + data_len, in network byte order
-    uint16_t checksum;  // ones-complement over pseudo-header + UDP header + data
+    uint16_t length;   // sizeof(udp_header) + data_len, in network byte order
+    uint16_t checksum; // ones-complement over pseudo-header + UDP header + data
 } __attribute__((packed));
 
 // =============================================================================
@@ -64,11 +65,12 @@ struct udp_header {
 //  +-----------+-----------+-----------+-----------+
 // =============================================================================
 
-struct udp_pseudo_header {
+struct udp_pseudo_header
+{
     uint32_t src_ip;
     uint32_t dst_ip;
-    uint8_t  zero;      // always 0
-    uint8_t  protocol;  // PROTO_UDP = 17
+    uint8_t zero;        // always 0
+    uint8_t protocol;    // PROTO_UDP = 17
     uint16_t udp_length; // same value as udp_header.length
 } __attribute__((packed));
 
@@ -85,15 +87,20 @@ struct udp_pseudo_header {
 
 #define ARP_CACHE_SIZE 16
 
-struct arp_cache_entry {
-    uint32_t ip;          // IPv4 address in host/wire byte order (same as MAKE_IP)
-    uint8_t  mac[6];      // Ethernet MAC address
-    uint8_t  valid;       // 1 = entry is populated, 0 = free slot
+
+
+struct arp_cache_entry
+{
+    uint32_t ip;           // IPv4 address in host/wire byte order (same as MAKE_IP)
+    uint8_t mac[6];        // Ethernet MAC address
+    uint8_t valid;         // 1 = entry is populated, 0 = free slot
+    uint8_t pending;       // NEW: ARP request sent, waiting for reply
+    uint32_t timestamp; // NEW: tick count when request was sent
 };
 
 // Called from arp_handle_packet whenever we see any ARP packet (request or
 // reply) — we learn the sender's IP→MAC mapping for free.
-void     arp_cache_update(uint32_t ip, const uint8_t *mac);
+void arp_cache_update(uint32_t ip, const uint8_t *mac);
 
 // Returns a pointer to the 6-byte MAC for the given IP, or NULL on miss.
 // The pointer is into the static cache table and is valid until the next
@@ -112,11 +119,10 @@ uint8_t *arp_cache_lookup(uint32_t ip);
 //   src_ip   — sender's IPv4 address (same byte order as MAKE_IP / wire)
 //
 typedef void (*udp_handler_t)(
-    uint8_t  *data,
-    uint16_t  len,
-    uint16_t  src_port,
-    uint32_t  src_ip
-);
+    uint8_t *data,
+    uint16_t len,
+    uint16_t src_port,
+    uint32_t src_ip);
 
 // =============================================================================
 // PUBLIC API
@@ -125,9 +131,11 @@ typedef void (*udp_handler_t)(
 // Zero the socket table.  Call once during driver init.
 void udp_init(void);
 
+void arp_cache_set_pending(uint32_t ip);  // NEW
+
 // Register a handler for incoming datagrams on dst_port (host byte order).
 // Returns 0 on success, -1 if the table is full.
-int  udp_bind(uint16_t port, udp_handler_t handler);
+int udp_bind(uint16_t port, udp_handler_t handler);
 
 // Remove the binding for port.  Silently ignored if port was not bound.
 void udp_unbind(uint16_t port);
@@ -145,22 +153,20 @@ void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
 //   data_len — payload length (must be <= UDP_MAX_PAYLOAD)
 //
 // Returns 0 on success, -1 on error (ARP miss, packet too large, TX ring full).
-int  udp_send(
-    uint32_t    dst_ip,
-    uint16_t    src_port,
-    uint16_t    dst_port,
+int udp_send(
+    uint32_t dst_ip,
+    uint16_t src_port,
+    uint16_t dst_port,
     const void *data,
-    uint16_t    data_len
-);
+    uint16_t data_len);
 
 // Built-in echo service: bind to port 1234 with udp_bind(1234, udp_echo_service)
 // and every received datagram will be sent straight back to the sender.
 // Test from the host: echo "hello" | nc -u 192.168.1.50 1234
 void udp_echo_service(
-    uint8_t  *data,
-    uint16_t  len,
-    uint16_t  src_port,
-    uint32_t  src_ip
-);
+    uint8_t *data,
+    uint16_t len,
+    uint16_t src_port,
+    uint32_t src_ip);
 
 #endif // UDP_H

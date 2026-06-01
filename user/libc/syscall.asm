@@ -31,7 +31,15 @@ global sys_mkdir
 global sys_touch
 global sys_create
 global sys_mount
-global sys_umount
+global sys_umount 
+global sys_socket
+global sys_connect
+global sys_send
+global sys_recv
+global sys_bind
+global sys_listen
+global sys_dns_resolve
+
 
 ; syscall numbers
 SYS_PRINT      equ 0
@@ -65,6 +73,14 @@ SYS_CREATE     equ 27
 SYS_MOUNT     equ 28
 SYS_UMOUNT     equ 29
 SYS_TOUCH     equ 30
+SYS_SOCKET      equ 31
+SYS_CONNECT     equ 32
+SYS_SEND        equ 33
+SYS_RECV        equ 34
+SYS_BIND        equ 35
+SYS_LISTEN      equ 36
+SYS_ACCEPT      equ 37
+SYS_DNS_RESOLVE equ 38
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -270,6 +286,7 @@ sys_create:
     int 0x80
     ret
 
+; ---------------- MOUNT ----------------
 sys_mount:
     mov eax, SYS_MOUNT
     mov ebx, [esp+4]
@@ -278,8 +295,61 @@ sys_mount:
     int 0x80
     ret
 
+; ---------------- UNMOUNT ----------------
 sys_umount:
     mov eax, SYS_UMOUNT
     mov ebx, [esp+4]
+    int 0x80
+    ret
+
+sys_socket:
+    mov eax, SYS_SOCKET
+    mov ebx, [esp + 4]      ; domain
+    mov ecx, [esp + 8]      ; type
+    mov edx, [esp + 12]     ; protocol
+    int 0x80
+    ret
+ 
+sys_connect:
+    mov eax, SYS_CONNECT
+    mov ebx, [esp + 4]      ; sockfd
+    mov ecx, [esp + 8]      ; dst_ip
+    mov edx, [esp + 12]     ; dst_port
+    int 0x80
+    ret
+ 
+sys_bind:
+    mov eax, SYS_BIND
+    mov ebx, [esp + 4]      ; sockfd
+    mov ecx, [esp + 8]      ; local_port
+    int 0x80
+    ret
+ 
+sys_listen:
+    mov eax, SYS_LISTEN
+    mov ebx, [esp + 4]      ; sockfd
+    int 0x80
+    ret
+ 
+sys_send:
+    mov eax, SYS_SEND
+    mov ebx, [esp + 4]      ; sockfd
+    mov ecx, [esp + 8]      ; data pointer
+    mov edx, [esp + 12]     ; length
+    int 0x80
+    ret
+ 
+sys_recv:
+    mov eax, SYS_RECV
+    mov ebx, [esp + 4]      ; sockfd
+    mov ecx, [esp + 8]      ; buffer pointer
+    mov edx, [esp + 12]     ; max_len
+    int 0x80
+    ret
+ 
+sys_dns_resolve:
+    mov eax, SYS_DNS_RESOLVE
+    mov ebx, [esp + 4]      ; hostname pointer
+    mov ecx, [esp + 8]      ; out_ip pointer
     int 0x80
     ret

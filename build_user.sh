@@ -223,5 +223,20 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- FETCH ----------------
+echo "[USER] Building FETCH..."
+$USER_CC $CFLAGS -c user/programs/fetch.c -o user/build/fetch.o
+
+echo "[USER] Linking FETCH..."
+$USER_LD -T user/linker.ld \
+    -o initrd/fetch \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/fetch.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."

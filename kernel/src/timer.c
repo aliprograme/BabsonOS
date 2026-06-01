@@ -4,6 +4,7 @@
 #include "idt.h"
 #include "timer.h"
 #include "task.h"
+#include "tcp.h"
 
 const uint32_t freq = 100; 
 
@@ -21,6 +22,8 @@ void onIrq0(struct InterruptRegisters *regs)
 {
     ticks++;
     ms_ticks++;
+
+    tcp_tick();
 
     // Safe 32-bit modulo operation
     if (ms_ticks >= freq)

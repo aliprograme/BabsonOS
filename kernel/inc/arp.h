@@ -3,7 +3,6 @@
 
 #include "stdint.h"
 
-#define ETH_TYPE_ARP   0x0806
 #define ARP_OP_REQUEST 1
 #define ARP_OP_REPLY   2
 
@@ -19,8 +18,12 @@ struct arp_packet {
     uint32_t target_ip;
 } __attribute__((packed));
 
-
-uint8_t *arp_cache_lookup(uint32_t ip);
 void arp_handle_packet(void *payload, uint16_t length);
+void arp_send_request(uint32_t target_ip);
+
+// These should be defined in your ARP cache module:
+void     arp_cache_update(uint32_t ip, uint8_t mac[6]);
+uint8_t *arp_cache_lookup(uint32_t ip);
+void     arp_cache_set_pending(uint32_t ip);
 
 #endif

@@ -11,6 +11,8 @@
 #include "kmalloc.h"
 #include "stdio.h"
 #include "sys_mount.h"
+#include "ksocket.h"
+#include "dns.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -21,6 +23,30 @@ extern void process_command(char *cmd);
 extern char *get_input_buffer();
 extern char *tarfs_cat(const char *filename, uint32_t *out_size);
 extern void tarfs_list_files(void);
+
+// =============================================================================
+// SAFE COPY FROM USER (basic inline implementation)
+// =============================================================================
+
+static inline int copy_from_user(void *dst, const void *src, uint32_t max_len)
+{
+    const uint8_t *s = (const uint8_t *)src;
+    uint8_t *d = (uint8_t *)dst;
+    uint32_t i;
+    for (i = 0; i < max_len; i++) {
+        d[i] = s[i];
+        if (s[i] == '\0') break;
+    }
+    if (i >= max_len) d[max_len - 1] = '\0';
+    return (int)i;
+}
+
+static inline void copy_to_user(void *dst, const void *src, uint32_t len)
+{
+    uint8_t *d = (uint8_t *)dst;
+    const uint8_t *s = (const uint8_t *)src;
+    for (uint32_t i = 0; i < len; i++) d[i] = s[i];
+}
 
 uint32_t syscall_handler(struct InterruptRegisters *regs)
 {
@@ -46,13 +72,9 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_READ:
     {
         int fd = regs->ebx;
-
         uint8_t *buffer = (uint8_t *)regs->ecx;
-
         uint32_t size = regs->edx;
-
         regs->eax = vfs_read(fd, buffer, size);
-
         break;
     }
 
@@ -67,9 +89,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         fs_node_t *dir = fs_root;
 
         if (path && path[0] != '\0')
-        {
             dir = vfs_lookup(path);
-        }
 
         if (!dir || !(dir->flags & VFS_DIRECTORY))
         {
@@ -81,8 +101,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
             for (int i = 0;; i++)
             {
                 struct dirent *de = readdir_fs(dir, i);
-                if (!de)
-                    break;
+                if (!de) break;
 
                 fs_node_t *node = finddir_fs(dir, de->name);
                 if (node)
@@ -90,13 +109,10 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
                     printf(" [%s] %s (size: %d)\n",
                            (node->flags & VFS_DIRECTORY) ? "DIR " : "FILE",
                            de->name, node->length);
-                    // Since finddir_fs for tarfs/dev returns kmalloc'd nodes,
-                    // we must close them to avoid leaks.
                     close_fs(node);
                 }
                 else
                 {
-                    // Just print the name from dirent if node lookup fails
                     printf(" [????] %s\n", de->name);
                 }
             }
@@ -133,7 +149,9 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         break;
 
     case SYS_UPTIME:
-        printf("time : %d:%d:%d --- System Uptime: %d ticks --- seconds: %d\n", clock_hours, clock_minutes, clock_seconds, (uint32_t)getTicks(), (uint32_t)getUptimeSeconds());
+        printf("time : %d:%d:%d --- System Uptime: %d ticks --- seconds: %d\n",
+               clock_hours, clock_minutes, clock_seconds,
+               (uint32_t)getTicks(), (uint32_t)getUptimeSeconds());
         clear_input_buffer();
         start_line = line;
         break;
@@ -156,7 +174,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_KILL:
     {
-
         int pid = regs->ebx;
         if (pid == currentTask->id)
         {
@@ -179,9 +196,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         int pid = regs->ebx;
         if (sys_find_pid(pid))
         {
-            // Rewind EIP so the 'int 0x80' instruction is re-executed
-            // when this task is scheduled again. This effectively blocks
-            // the task without a busy-wait loop in the kernel.
             regs->eip -= 2;
             return schedule((uint32_t)regs);
         }
@@ -192,11 +206,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_EXEC:
     {
         const char *cmdline = (const char *)regs->ebx;
-        // printf("DEBUG: command = %s \n",cmdline);
         if (exec_current_task(cmdline, regs) == 0)
-        {
             return (uint32_t)regs;
-        }
         regs->eax = -1;
         break;
     }
@@ -218,7 +229,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_OPEN:
     {
         const char *path = (const char *)regs->ebx;
-        // printf("path = %p \n",path);
         uint32_t flags = regs->ecx;
         int fd = vfs_open(path, flags);
         printf("FD = %d \n", fd);
@@ -299,9 +309,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         }
 
         if (currentTask->fd_table[newfd])
-        {
             vfs_close(newfd);
-        }
 
         currentTask->fd_table[newfd] = currentTask->fd_table[oldfd];
         currentTask->fd_table[newfd]->ref_count++;
@@ -327,7 +335,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
         if (increment > 0)
         {
-            // Allocate new pages if needed
             uint32_t start_page = (old_heap_end + 4095) & ~4095;
             uint32_t end_page = (new_heap_end + 4095) & ~4095;
             for (uint32_t addr = start_page; addr < end_page; addr += 4096)
@@ -345,25 +352,18 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_CREATE:
     {
         const char *path = (const char *)regs->ebx;
-        // Manual comparison to avoid dependency issues in syscall.c.
         bool is_tmp = (path[0] == '/' && path[1] == 't' && path[2] == 'm' && path[3] == 'p' && path[4] == '/');
 
         if (is_tmp)
-        {
             regs->eax = ramdisk_create(path + 5);
-        }
         else
-        {
             regs->eax = -1;
-        }
         break;
     }
 
     case SYS_MKDIR:
     {
         const char *path = (const char *)regs->ebx;
-        
-        // Call our VFS routing function
         regs->eax = vfs_mkdir(path);
         break;
     }
@@ -371,8 +371,6 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_TOUCH:
     {
         const char *path = (const char *)regs->ebx;
-        
-        // Call our VFS routing function
         regs->eax = vfs_touch(path);
         break;
     }
@@ -382,25 +380,171 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
             (char *)regs->ebx,
             (char *)regs->ecx,
             (char *)regs->edx);
-        break; // Drop down to safely return (uint32_t)regs!
+        break;
 
-    // case SYS_UMOUNT:
-    //     return sys_umount_handler(
-    //         (char *)regs->ebx);
+    // =============================================================================
+    // NETWORKING SYSCALLS — WITH USER↔KERNEL COPY BOUND CHECKING
+    // =============================================================================
+
+    case SYS_SOCKET:
+    {
+        int domain = (int)regs->ebx;
+        int type = (int)regs->ecx;
+        int protocol = (int)regs->edx;
+
+        int ksock_id = ksocket_create(domain, type, protocol);
+        if (ksock_id < 0)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        int sock_fd = 100 + ksock_id;
+        regs->eax = (uint32_t)sock_fd;
+        break;
+    }
+
+    case SYS_CONNECT:
+    {
+        int sock_fd = (int)regs->ebx;
+        uint32_t dst_ip = (uint32_t)regs->ecx;
+        uint16_t dst_port = (uint16_t)regs->edx;
+
+        int ksock_id = sock_fd - 100;
+        regs->eax = (uint32_t)ksocket_connect(ksock_id, dst_ip, dst_port);
+        break;
+    }
+
+    case SYS_SEND:
+    {
+        int sock_fd = (int)regs->ebx;
+        const uint8_t *user_data = (const uint8_t *)regs->ecx;
+        uint16_t len = (uint16_t)regs->edx;
+
+        // Sanity limit: 4KB max per send
+        if (len > 4096)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        // Copy data from userspace to kernel buffer
+        uint8_t *kbuf = (uint8_t *)kmalloc(len);
+        if (!kbuf)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        for (uint16_t i = 0; i < len; i++)
+            kbuf[i] = user_data[i];
+
+        int ksock_id = sock_fd - 100;
+        int ret = ksocket_send(ksock_id, kbuf, len);
+        regs->eax = (uint32_t)ret;
+
+        kfree(kbuf);
+        break;
+    }
+
+    case SYS_RECV:
+    {
+        int sock_fd = (int)regs->ebx;
+        uint8_t *user_buf = (uint8_t *)regs->ecx;
+        uint16_t max_len = (uint16_t)regs->edx;
+
+        // Sanity limit: 4KB max per recv
+        if (max_len > 4096)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        uint8_t *kbuf = (uint8_t *)kmalloc(max_len);
+        if (!kbuf)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        int ksock_id = sock_fd - 100;
+        int received = ksocket_recv(ksock_id, kbuf, max_len);
+
+        if (received > 0)
+        {
+            for (int i = 0; i < received; i++)
+                user_buf[i] = kbuf[i];
+        }
+
+        regs->eax = (uint32_t)received;
+        kfree(kbuf);
+        break;
+    }
+
+    case SYS_BIND:
+    {
+        int sock_fd = (int)regs->ebx;
+        uint16_t local_port = (uint16_t)regs->ecx;
+
+        int ksock_id = sock_fd - 100;
+        regs->eax = (uint32_t)ksocket_bind(ksock_id, local_port);
+        break;
+    }
+
+    case SYS_LISTEN:
+    {
+        int sock_fd = (int)regs->ebx;
+        int ksock_id = sock_fd - 100;
+        regs->eax = (uint32_t)ksocket_listen(ksock_id);
+        break;
+    }
+
+    case SYS_DNS_RESOLVE:
+    {
+        const char *user_hostname = (const char *)regs->ebx;
+        uint32_t *user_out_ip = (uint32_t *)regs->ecx;
+
+        // COPY hostname from userspace to kernel buffer with bounds checking
+        char khostname[256];
+        int copied = copy_from_user(khostname, user_hostname, 255);
+
+        // Validate: reject empty or unterminated strings
+        if (copied <= 0 || copied >= 255)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        // Additional validation: DNS hostname max is 253 chars
+        if (strlen(khostname) > 253)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        uint32_t ip = dns_resolve(khostname);
+
+        // COPY result back to userspace
+        if (user_out_ip)
+            copy_to_user(user_out_ip, &ip, sizeof(uint32_t));
+
+        regs->eax = (ip != 0) ? 0 : (uint32_t)-1;
+        break;
+    }
 
     case SYS_HELP:
         printf("Available commands:\n");
         printf("  help                    - Display this menu\n");
         printf("  clear                   - Clear the terminal screen\n");
         printf("  heap                    - Print live heap allocation maps\n");
-        printf("  ls [path]               - List directory contents (e.g. ls /tarfs)\n");
+        printf("  ls [path]               - List directory contents\n");
         printf("  cat <filename>          - Read text contents of a file\n");
         printf("  exec <filename>         - Execute a program\n");
         printf("  free                    - To see memory page usage\n");
-        printf("  uptime                  - see ticks since boot, time and seconds since boot\n");
+        printf("  uptime                  - See ticks since boot\n");
         printf("  ps                      - List running process\n");
         printf("  reboot                  - Reboot the system\n");
-        printf("  kill <PID>              - KIll/Stop process\n");
+        printf("  kill <PID>              - Kill/Stop process\n");
         clear_input_buffer();
         start_line = line;
         break;

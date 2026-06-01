@@ -31,6 +31,15 @@
 #define SYS_PIPE       24
 #define SYS_MOUNT      28
 #define SYS_UMOUNT     29
+#define SYS_SOCKET      31
+#define SYS_CONNECT     32
+#define SYS_SEND        33
+#define SYS_RECV        34
+#define SYS_BIND        35
+#define SYS_LISTEN      36
+#define SYS_ACCEPT      37
+#define SYS_DNS_RESOLVE 38
+
 
 // ---------------- BASIC I/O ----------------
 void sys_print(const char* str);
@@ -74,6 +83,21 @@ void sys_uptime();
 void sys_free();
 void sys_heap();
 void sys_help();
+
+// Network syscalls
+int      sys_socket(int domain, int type, int protocol);
+int      sys_connect(int sockfd, unsigned int dst_ip, unsigned short dst_port);
+int      sys_bind(int sockfd, unsigned short local_port);
+int      sys_listen(int sockfd);
+int      sys_send(int sockfd, const void *data, int len);
+int      sys_recv(int sockfd, void *buf, int max_len);
+int      sys_dns_resolve(const char *hostname, unsigned int *out_ip);
+ 
+// Convenience constants matching POSIX (userspace only)
+#define AF_INET     2
+#define SOCK_STREAM 1
+#define SOCK_DGRAM  2
+
 
 
 #endif

@@ -3,7 +3,9 @@
 
 #include "stdint.h"
 
-#define ETH_TYPE_IPV4  0x0800
+#define PROTO_ICMP 1
+#define PROTO_UDP  17
+#define PROTO_TCP  6
 
 struct ip_header {
     uint8_t  version_ihl;
@@ -19,5 +21,7 @@ struct ip_header {
 } __attribute__((packed));
 
 void ip_handle_packet(void *payload, uint16_t length);
+int  ip_send_packet(uint32_t dst_ip, uint8_t protocol,
+                    const void *packet_payload, uint16_t payload_len);
 
 #endif
