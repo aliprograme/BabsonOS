@@ -50,6 +50,7 @@ static inline void copy_to_user(void *dst, const void *src, uint32_t len)
 
 uint32_t syscall_handler(struct InterruptRegisters *regs)
 {
+    __asm__ volatile("sti");
     uint32_t syscall_id = regs->eax;
 
     switch (syscall_id)

@@ -6,6 +6,8 @@
 #include "util.h"
 #include "ethernet.h"
 #include "ipv4.h"
+#include "timer.h"
+#include "kmalloc.h"
 
 // =============================================================================
 // DNS CACHE
@@ -21,9 +23,10 @@ static struct dns_cache_entry dns_cache[DNS_CACHE_SIZE];
 extern uint32_t schedule(uint32_t context);
 
 static void inline sys_yield(void) {
-    // Instead of forcing an artificial interrupt trap, execute a direct 
-    // thread layout scheduling shift pass safely inside Ring 0!
-    schedule(0);
+    // Trigger a proper context switch via the syscall interrupt.
+    // This ensures that the current registers are saved and the scheduler
+    // can switch to a new task stack and address space safely.
+    __asm__ volatile("int $0x80" : : "a"(15)); // SYS_YIELD
 }
 // =============================================================================
 // IN-FLIGHT QUERY STATE
@@ -33,8 +36,9 @@ static void inline sys_yield(void) {
 // =============================================================================
 
 static uint16_t dns_next_id  = 0xBEEF;  // transaction ID counter
-static uint32_t dns_result   = 0;        // filled by dns_udp_handler on success
-static int      dns_received = 0;        // flag: response has arrived
+static volatile uint32_t dns_result   = 0;        // filled by dns_udp_handler on success
+static volatile int      dns_received = 0;        // flag: response has arrived
+static volatile uint16_t dns_expected_id = 0;     // expected transaction ID
 
 // =============================================================================
 // NAME ENCODING
@@ -98,6 +102,13 @@ static int dns_decode_name(const uint8_t *packet,int packet_len,int offset,char 
             // Pointer
             if (pos + 1 >= packet_len) break;
             int ptr = ((c & 0x3F) << 8) | packet[pos + 1];
+            
+            // Bounds check for the pointer target
+            if (ptr >= packet_len) {
+                printf("[DNS]: pointer out of bounds (%d >= %d)\n", ptr, packet_len);
+                break;
+            }
+
             if (!jumped) bytes_used = pos - offset + 2;
             jumped = 1;
             pos = ptr;
@@ -169,21 +180,46 @@ static int dns_build_query(uint16_t txid, const char *hostname,
 // Returns the IPv4 address in wire byte order, or 0 on failure.
 // =============================================================================
 
+static void dns_hex_dump(const uint8_t *data, int len)
+{
+    printf("[DNS HEX]: ");
+    for (int i = 0; i < len; i++) {
+        printf("%x ", data[i]);
+        if (i > 0 && (i+1) % 16 == 0) printf("\n[DNS HEX]: ");
+    }
+    printf("\n");
+}
+
 static uint32_t dns_parse_response(const uint8_t *packet, int len)
 {
-    if (len < (int)sizeof(struct dns_header))
+    if (len < (int)sizeof(struct dns_header)) {
+        printf("[DNS]: packet too short for header\n");
         return 0;
+    }
 
     const struct dns_header *hdr = (const struct dns_header *)packet;
+    uint16_t flags = ntohs(hdr->flags);
+    uint16_t id = ntohs(hdr->id);
+
+    printf("[DNS]: parsing response id=0x%x flags=0x%x\n", id, flags);
 
     // Must be a response (QR=1)
-    if (!(ntohs(hdr->flags) & DNS_FLAG_QR)) {
+    if (!(flags & DNS_FLAG_QR)) {
         printf("[DNS]: received a query, not a response\n");
+        return 0;
+    }
+
+    // Check RCODE (bottom 4 bits of flags)
+    int rcode = flags & 0x000F;
+    if (rcode != 0) {
+        printf("[DNS]: server returned error rcode=%d\n", rcode);
         return 0;
     }
 
     uint16_t ancount = ntohs(hdr->ancount);
     uint16_t qdcount = ntohs(hdr->qdcount);
+
+    printf("[DNS]: qdcount=%u ancount=%u\n", qdcount, ancount);
 
     if (ancount == 0) {
         printf("[DNS]: no answers in response\n");
@@ -196,9 +232,12 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
     for (int q = 0; q < qdcount; q++) {
         char dummy[DNS_MAX_HOSTNAME + 1];
         int consumed = dns_decode_name(packet, len, pos, dummy, sizeof(dummy));
-        if (consumed <= 0) return 0;
+        if (consumed <= 0) {
+            printf("[DNS]: failed to decode question name\n");
+            return 0;
+        }
         pos += consumed;
-        pos += sizeof(struct dns_question_fixed);   // skip QTYPE + QCLASS
+        pos += sizeof(struct dns_question_fixed);
         if (pos > len) return 0;
     }
 
@@ -206,25 +245,32 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
     for (int a = 0; a < ancount; a++) {
         if (pos >= len) break;
 
-        // Decode the RR name (we don't use it, but must skip it)
         char name[DNS_MAX_HOSTNAME + 1];
         int consumed = dns_decode_name(packet, len, pos, name, sizeof(name));
-        if (consumed <= 0) break;
+        if (consumed <= 0) {
+            printf("[DNS]: failed to decode answer name at pos %d\n", pos);
+            break;
+        }
         pos += consumed;
 
-        if (pos + (int)sizeof(struct dns_rr_fixed) > len) break;
+        if (pos + (int)sizeof(struct dns_rr_fixed) > len) {
+            printf("[DNS]: packet truncated in RR fixed fields\n");
+            break;
+        }
 
         struct dns_rr_fixed *rr = (struct dns_rr_fixed *)(packet + pos);
         uint16_t rtype    = ntohs(rr->type);
         uint16_t rdlength = ntohs(rr->rdlength);
         pos += sizeof(struct dns_rr_fixed);
 
-        if (rtype == DNS_TYPE_A && rdlength == 4) {
-            if (pos + 4 > len) break;
+        printf("[DNS]: answer %d: type=%u len=%u\n", a, rtype, rdlength);
 
-            // The 4 RDATA bytes are the IPv4 address in network byte order.
-            // On little-endian x86, casting them directly into a uint32_t
-            // gives the same value as MAKE_IP(a,b,c,d) in wire byte order.
+        if (rtype == DNS_TYPE_A && rdlength == 4) {
+            if (pos + 4 > len) {
+                printf("[DNS]: packet truncated in A record data\n");
+                break;
+            }
+
             uint32_t ip;
             uint8_t *raw = (uint8_t *)(packet + pos);
             ip = (uint32_t)raw[0]        |
@@ -232,21 +278,17 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
                  ((uint32_t)raw[2] << 16) |
                  ((uint32_t)raw[3] << 24);
 
-            printf("[DNS]: resolved → %d.%d.%d.%d\n",
-                   raw[0], raw[1], raw[2], raw[3]);
+            printf("[DNS]: resolved %s → %d.%d.%d.%d\n",
+                   name, raw[0], raw[1], raw[2], raw[3]);
             return ip;
         }
 
-        pos += rdlength;   // skip non-A records
+        pos += rdlength;
     }
 
-    printf("[DNS]: no A record in response\n");
+    printf("[DNS]: no A record in response after parsing %u answers\n", ancount);
     return 0;
 }
-
-// =============================================================================
-// UDP CALLBACK — called when a packet arrives on DNS_LOCAL_PORT
-// =============================================================================
 
 void dns_udp_handler(uint8_t  *data,
                      uint16_t  len,
@@ -256,7 +298,23 @@ void dns_udp_handler(uint8_t  *data,
     (void)src_port;
     (void)src_ip;
 
-    printf("[DNS]: received response (%u bytes)\n", len);
+    if (len < sizeof(struct dns_header)) return;
+    struct dns_header *hdr = (struct dns_header *)data;
+    uint16_t id = ntohs(hdr->id);
+
+    printf("[DNS]: received UDP packet len=%u from 0x%x id=0x%x (expected=0x%x)\n", 
+           len, src_ip, id, dns_expected_id);
+
+    if (id != dns_expected_id) {
+        printf("[DNS]: ignoring response with mismatched txid (got 0x%x, expected 0x%x)\n", id, dns_expected_id);
+        return;
+    }
+
+    printf("[DNS]: received response (%u bytes) from %d.%d.%d.%d\n", 
+           len, ((uint8_t*)&src_ip)[0], ((uint8_t*)&src_ip)[1], 
+           ((uint8_t*)&src_ip)[2], ((uint8_t*)&src_ip)[3]);
+    
+    dns_hex_dump(data, len);
 
     dns_result   = dns_parse_response(data, (int)len);
     dns_received = 1;
@@ -302,20 +360,24 @@ uint32_t dns_resolve(const char *hostname)
     }
 
     // 2. Build and send the query.
-    uint8_t query_buf[512];
+    uint8_t *query_buf = (uint8_t *)kmalloc(512);
+    if (!query_buf) return 0;
+
     uint16_t txid = dns_next_id++;
 
-    int query_len = dns_build_query(txid, hostname, query_buf, sizeof(query_buf));
+    int query_len = dns_build_query(txid, hostname, query_buf, 512);
     if (query_len < 0) {
         printf("[DNS]: failed to build query\n");
+        kfree(query_buf);
         return 0;
     }
 
     printf("[DNS]: querying 8.8.8.8 for %s (txid=0x%x)\n", hostname, txid);
 
     // Reset response state before sending.
-    dns_result   = 0;
-    dns_received = 0;
+    dns_result      = 0;
+    dns_received    = 0;
+    dns_expected_id = txid;
 
     int retries = 3;
     int ret = -1;
@@ -331,9 +393,9 @@ uint32_t dns_resolve(const char *hostname)
         if (ret == -2) {
             printf("[DNS]: Cold ARP cache slot. Waiting for link-layer resolution...\n");
             
-            // Yield the CPU for a few ticks to let the E1000 RX interrupt 
-            // catch and handle the incoming ARP Reply packet.
-            for (int i = 0; i < 1000; i++) {
+            // Wait for up to 50 ticks (0.5 seconds) for ARP resolution
+            uint64_t start_arp = getTicks();
+            while (getTicks() - start_arp < 50) {
                 sys_yield();
             }
             
@@ -350,33 +412,20 @@ uint32_t dns_resolve(const char *hostname)
         break;
     }
 
+    kfree(query_buf);
+
     if (ret < 0) {
         printf("[DNS]: udp_send failed permanently (%d) — is 8.8.8.8 reachable?\n", ret);
         return 0;
     }
 
-    // // Reset response state before sending.
-    // dns_result   = 0;
-    // dns_received = 0;
-
-    // int ret = udp_send(DNS_SERVER_IP,
-    //                    DNS_LOCAL_PORT,
-    //                    DNS_SERVER_PORT,
-    //                    query_buf,
-    //                    (uint16_t)query_len);
-
-    // if (ret < 0) {
-    //     printf("[DNS]: udp_send failed — is 8.8.8.8 reachable?\n");
-    //     return 0;
-    // }
-
     // 3. Yield until the response arrives or we time out.
-    int timeout = DNS_TIMEOUT_TICKS;
-    while (!dns_received && timeout-- > 0)
+    uint64_t start_wait = getTicks();
+    while (!dns_received && (getTicks() - start_wait) < DNS_TIMEOUT_TICKS)
         sys_yield();
 
     if (!dns_received) {
-        printf("[DNS]: timeout waiting for response\n");
+        printf("[DNS]: timeout waiting for response after %d ticks\n", DNS_TIMEOUT_TICKS);
         return 0;
     }
 

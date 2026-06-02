@@ -5,6 +5,7 @@
 #include "util.h"
 #include "ethernet.h"
 #include "ipv4.h"
+#include "kmalloc.h"
 // =============================================================================
 // SOCKET TABLE
 // =============================================================================
@@ -86,42 +87,12 @@ static void tcp_transmit(struct tcp_socket *sock, uint8_t flags, uint32_t seq, u
     uint8_t tcp_hdr_len = with_mss ? 24 : 20;
     uint8_t tcp_doff = (uint8_t)((tcp_hdr_len / 4) << 4);
     uint16_t tcp_total = tcp_hdr_len + data_len;
-    uint16_t ip_total = (uint16_t)sizeof(struct ip_header) + tcp_total;
-    uint16_t frame_total = (uint16_t)sizeof(struct eth_header) + ip_total;
 
-    if (frame_total > TX_BUFFER_SIZE)
-    {
-        printf("[TCP TX]: frame too large (%u)\n", frame_total);
-        return;
-    }
+    uint8_t *tcp_buf = (uint8_t *)kmalloc(tcp_total);
+    if (!tcp_buf) return;
+    memset(tcp_buf, 0, tcp_total);
 
-    uint8_t frame[TX_BUFFER_SIZE];
-    memset(frame, 0, frame_total);
-
-    struct eth_header *eth = (struct eth_header *)frame;
-    struct ip_header *ip = (struct ip_header *)(frame + sizeof(struct eth_header));
-    struct tcp_header *tcp = (struct tcp_header *)((uint8_t *)ip + sizeof(struct ip_header));
-
-    // --- Ethernet ---
-    for (int i = 0; i < 6; i++)
-    {
-        eth->dest_mac[i] = sock->remote_mac[i];
-        eth->src_mac[i] = mac_address[i];
-    }
-    eth->ethertype = htons(ETH_TYPE_IPV4);
-
-    // --- IPv4 ---
-    ip->version_ihl = 0x45;
-    ip->type_of_service = 0;
-    ip->total_length = htons(ip_total);
-    ip->identification = 0;
-    ip->flags_fragment = 0;
-    ip->time_to_live = 64;
-    ip->protocol = PROTO_TCP;
-    ip->src_ip = KERNEL_STATIC_IP;
-    ip->dest_ip = sock->remote_ip; // ← must be set before tcp_transmit
-    ip->header_checksum = 0;
-    ip->header_checksum = internet_checksum(ip, sizeof(struct ip_header));
+    struct tcp_header *tcp = (struct tcp_header *)tcp_buf;
 
     // --- TCP ---
     tcp->src_port = htons(sock->local_port);
@@ -150,7 +121,8 @@ static void tcp_transmit(struct tcp_socket *sock, uint8_t flags, uint32_t seq, u
     tcp->checksum = tcp_checksum(KERNEL_STATIC_IP, sock->remote_ip,
                                  tcp, tcp_total);
 
-    e1000_send_packet(frame, frame_total);
+    ip_send_packet(sock->remote_ip, PROTO_TCP, tcp_buf, tcp_total);
+    kfree(tcp_buf);
 
     printf("[TCP TX]: %s seq=%u ack=%u data=%u  %u->%u  dst_ip=0x%x\n",
            (flags & TCP_FLAG_SYN) ? (flags & TCP_FLAG_ACK) ? "SYN-ACK" : "SYN" : (flags & TCP_FLAG_FIN) ? (flags & TCP_FLAG_ACK) ? "FIN-ACK" : "FIN"
@@ -166,15 +138,13 @@ static void tcp_transmit(struct tcp_socket *sock, uint8_t flags, uint32_t seq, u
 // SEND RST WITHOUT A SOCKET
 // =============================================================================
 
-static void tcp_send_rst(uint32_t dst_ip, const uint8_t *dst_mac, uint16_t src_port, uint16_t dst_port, uint32_t seq, uint32_t ack)
+static void tcp_send_rst(uint32_t dst_ip, uint16_t src_port, uint16_t dst_port, uint32_t seq, uint32_t ack)
 {
     struct tcp_socket tmp;
     memset((void *)&tmp, 0, sizeof(tmp));
     tmp.local_port = src_port;
     tmp.remote_port = dst_port;
     tmp.remote_ip = dst_ip;
-    for (int i = 0; i < 6; i++)
-        tmp.remote_mac[i] = dst_mac[i];
     tcp_transmit(&tmp, TCP_FLAG_RST | TCP_FLAG_ACK, seq, ack, 0, 0, 0);
 }
 
@@ -368,21 +338,11 @@ int tcp_connect(uint32_t dst_ip,
         return -1;
     }
 
-    // Look up the destination MAC from the ARP cache.
-    uint8_t *dst_mac = arp_cache_lookup(dst_ip);
-    if (!dst_mac)
-    {
-        printf("[TCP]: tcp_connect: ARP miss for 0x%x\n", dst_ip);
-        return -1;
-    }
-
     memset(s, 0, sizeof(*s));
     s->state = TCP_SYN_SENT;
     s->local_port = src_port;
     s->remote_port = dst_port;
     s->remote_ip = dst_ip;
-    for (int i = 0; i < 6; i++)
-        s->remote_mac[i] = dst_mac[i];
 
     s->iss = tcp_next_isn();
     s->snd_una = s->iss;
@@ -434,7 +394,6 @@ static void tcp_process(struct tcp_socket *s,
                         struct tcp_header *tcp,
                         uint8_t *data,
                         uint16_t data_len,
-                        const uint8_t *src_mac,
                         uint32_t src_ip) // ← added parameter
 {
     int sock_id = tcp_socket_id(s);
@@ -465,9 +424,6 @@ static void tcp_process(struct tcp_socket *s,
 
         // *** FIX: set remote_ip NOW, before tcp_transmit uses it ***
         conn->remote_ip = src_ip;
-
-        for (int i = 0; i < 6; i++)
-            conn->remote_mac[i] = src_mac[i];
 
         conn->iss = tcp_next_isn();
         conn->snd_una = conn->iss;
@@ -740,7 +696,7 @@ void tcp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
 
     if (s)
     {
-        tcp_process(s, tcp, data, data_len, eth->src_mac, ip_hdr->src_ip);
+        tcp_process(s, tcp, data, data_len, ip_hdr->src_ip);
         return;
     }
 
@@ -750,13 +706,13 @@ void tcp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
     {
         // src_ip passed in directly — conn->remote_ip set inside tcp_process
         // before tcp_transmit() fires, so SYN-ACK has the correct dest IP.
-        tcp_process(listener, tcp, data, data_len, eth->src_mac, ip_hdr->src_ip);
+        tcp_process(listener, tcp, data, data_len, ip_hdr->src_ip);
         return;
     }
 
     // Nothing — RST
     printf("[TCP]: no listener on port %u — RST\n", dst_port);
-    tcp_send_rst(ip_hdr->src_ip, eth->src_mac,
+    tcp_send_rst(ip_hdr->src_ip,
                  dst_port, src_port,
                  0, ntohl(tcp->seq_num) + 1);
 }
@@ -806,7 +762,11 @@ void tcp_tick(void)
                 printf("[TCP]: socket %d retransmit #%d (%s)\n",
                        i, s->retransmit_count, tcp_state_name(s->state));
 
-                if (s->state == TCP_SYN_RCVD)
+                if (s->state == TCP_SYN_SENT)
+                {
+                    tcp_transmit(s, TCP_FLAG_SYN, s->iss, 0, 0, 0, 1);
+                }
+                else if (s->state == TCP_SYN_RCVD)
                 {
                     tcp_transmit(s, TCP_FLAG_SYN | TCP_FLAG_ACK,
                                  s->iss, s->rcv_nxt, 0, 0, 1);

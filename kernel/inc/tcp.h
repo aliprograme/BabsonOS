@@ -175,7 +175,6 @@ struct tcp_socket {
     uint16_t local_port;    // our TCP port (host byte order)
     uint16_t remote_port;   // their TCP port (host byte order)
     uint32_t remote_ip;     // their IPv4 address (wire byte order, same as MAKE_IP)
-    uint8_t  remote_mac[6]; // their Ethernet MAC (learned from ARP cache)
 
     // Send sequence space
     uint32_t snd_una;       // oldest unacknowledged sequence number

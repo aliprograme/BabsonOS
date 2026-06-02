@@ -5,6 +5,7 @@
 #include "e1000.h"      // for mac_address, e1000_send_packet, KERNEL_*, TX_BUFFER_SIZE
 #include "stdint.h"
 #include "stdio.h"
+#include "kmalloc.h"
 
 // Forward declarations for UDP/TCP (or include their headers)
 void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr);
@@ -19,8 +20,13 @@ void ip_handle_packet(void *payload, uint16_t length)
 
     struct ip_header *ip = (struct ip_header *)payload;
 
-    if (ip->dest_ip != KERNEL_STATIC_IP)
+    printf("[IP RX]: src=0x%x dst=0x%x proto=%u len=%u\n",
+           ip->src_ip, ip->dest_ip, ip->protocol, ntohs(ip->total_length));
+
+    if (ip->dest_ip != KERNEL_STATIC_IP) {
+        printf("[IP RX]: dropped (not for us: 0x%x != 0x%x)\n", ip->dest_ip, KERNEL_STATIC_IP);
         return;
+    }
 
     uint8_t ihl = (ip->version_ihl & 0x0F) * 4;
     void *next = (uint8_t *)payload + ihl;
@@ -39,13 +45,29 @@ void ip_handle_packet(void *payload, uint16_t length)
 int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
                    const void *packet_payload, uint16_t payload_len)
 {
-    printf("[IP TX]: dst=0x%x protocol=%u\n", dst_ip, protocol);
+    // 1. Route Selection: Determine next hop
+    uint32_t next_hop;
+    if ((dst_ip & KERNEL_SUBNET_MASK) == (KERNEL_STATIC_IP & KERNEL_SUBNET_MASK)) {
+        next_hop = dst_ip;
+    } else {
+        next_hop = KERNEL_DEFAULT_GATEWAY;
+    }
 
-    uint8_t *dst_mac = arp_cache_lookup(dst_ip);
+    // 2. Resolve MAC
+    uint8_t *dst_mac = NULL;
+    static uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+    printf("[IP TX]: dst=0x%x next_hop=0x%x protocol=%u\n", dst_ip, next_hop, protocol);
+
+    if (dst_ip == 0xFFFFFFFF) {
+        dst_mac = broadcast_mac;
+    } else {
+        dst_mac = arp_cache_lookup(next_hop);
+    }
 
     if (dst_mac == (uint8_t *)-1)
     {
-        printf("[IP TX]: ARP pending for 0x%x, waiting...\n", dst_ip);
+        printf("[IP TX]: ARP pending for 0x%x, waiting...\n", next_hop);
         return -2;
     }
 
@@ -56,7 +78,9 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
         if (frame_size > TX_BUFFER_SIZE)
             return -1;
 
-        uint8_t frame[TX_BUFFER_SIZE];
+        uint8_t *frame = (uint8_t *)kmalloc(frame_size);
+        if (!frame) return -1;
+
         struct eth_header *eth = (struct eth_header *)frame;
         struct ip_header *ip = (struct ip_header *)(frame + sizeof(struct eth_header));
         uint8_t *ip_payload = frame + sizeof(struct eth_header) + sizeof(struct ip_header);
@@ -84,23 +108,19 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
         for (uint16_t i = 0; i < payload_len; i++)
             ip_payload[i] = src[i];
 
-        return e1000_send_packet(frame, frame_size);
+        int status = e1000_send_packet(frame, frame_size);
+        kfree(frame);
+        return status;
     }
 
-    uint32_t arp_target;
-    if ((dst_ip & KERNEL_SUBNET_MASK) == (KERNEL_STATIC_IP & KERNEL_SUBNET_MASK))
-        arp_target = dst_ip;
-    else
-        arp_target = KERNEL_DEFAULT_GATEWAY;
-
     printf("[IP TX]: ARP miss. Resolving %u.%u.%u.%u\n",
-           ((uint8_t *)&arp_target)[0],
-           ((uint8_t *)&arp_target)[1],
-           ((uint8_t *)&arp_target)[2],
-           ((uint8_t *)&arp_target)[3]);
+           ((uint8_t *)&next_hop)[0],
+           ((uint8_t *)&next_hop)[1],
+           ((uint8_t *)&next_hop)[2],
+           ((uint8_t *)&next_hop)[3]);
 
-    arp_cache_set_pending(arp_target);
-    arp_send_request(arp_target);
+    arp_cache_set_pending(next_hop);
+    arp_send_request(next_hop);
 
     return -2;
 }

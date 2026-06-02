@@ -32,9 +32,10 @@ static void ksock_memset(void *dst, uint8_t val, uint32_t len)
 extern uint32_t schedule(uint32_t context);
 
 static void inline sys_yield(void) {
-    // Instead of forcing an artificial interrupt trap, execute a direct 
-    // thread layout scheduling shift pass safely inside Ring 0!
-    schedule(0);
+    // Trigger a proper context switch via the syscall interrupt.
+    // This ensures that the current registers are saved and the scheduler
+    // can switch to a new task stack and address space safely.
+    __asm__ volatile("int $0x80" : : "a"(15)); // SYS_YIELD
 }
 // =============================================================================
 // TCP CALLBACKS

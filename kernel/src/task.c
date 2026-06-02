@@ -186,13 +186,10 @@ uint32_t schedule(uint32_t current_esp)
     if (currentTask->state != 1)
         currentTask = start;
 
-    static uint32_t last_pd = 0;
-
-    if (currentTask->pageDirectory != last_pd)
-    {
-        memChangePageDir((uint32_t *)currentTask->pageDirectory);
-        last_pd = currentTask->pageDirectory;
-    }
+    // Always reload the page directory on a task switch.
+    // This is safer than the last_pd optimization, as it ensures the TLB
+    // is flushed and the MMU is perfectly in sync with the new task's state.
+    memChangePageDir((uint32_t *)currentTask->pageDirectory);
 
     tss_entry.esp0 = currentTask->kstack;
 
