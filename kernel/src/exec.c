@@ -18,7 +18,6 @@ static inline uint32_t align_up(uint32_t addr) {
 }
 
 static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
-    printf("ELF %s: Loading ELF executable...\n", filename);
     int fd = vfs_open(filename, 0);
     if (fd < 0) return 0;
 
@@ -38,15 +37,12 @@ static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
         if (phdr[i].type != PT_LOAD) continue;
         uint32_t vaddr = align_down(phdr[i].vaddr);
         uint32_t mem_end = align_up(phdr[i].vaddr + phdr[i].memsz);
-        printf("DEBUG: Mapping segment %d at vaddr 0x%x (size 0x%x)\n", i, phdr[i].vaddr, phdr[i].memsz);
+        
         for (uint32_t addr = vaddr; addr < mem_end; addr += PAGE_SIZE) {
             uint32_t phys = pmmAllocPageFrame();
-            printf("DEBUG: Mapping vaddr 0x%x to paddr 0x%x\n", addr, phys);
             memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
         }
-        printf("DEBUG: Copying filesz 0x%x to vaddr 0x%x\n", phdr[i].filesz, phdr[i].vaddr);
         memcpy((void*)phdr[i].vaddr, elf + phdr[i].offset, phdr[i].filesz);
-        printf("DEBUG: Zeroing memsz-filesz 0x%x at vaddr 0x%x\n", phdr[i].memsz - phdr[i].filesz, phdr[i].vaddr + phdr[i].filesz);
         memset((void*)(phdr[i].vaddr + phdr[i].filesz), 0, phdr[i].memsz - phdr[i].filesz);
     }
 
@@ -56,6 +52,7 @@ static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
 }
 
 int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
+    asm volatile("cli");
     char buf[256];
     strcpy(buf, cmdline); 
     char *argv[16]; int argc = 0;
@@ -67,17 +64,18 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
         while (*token && *token != ' ') token++;
     }
 
-    if (argc == 0) return -1;
+    if (argc == 0) { asm volatile("sti"); return -1; }
 
     uint32_t *old_pd = (uint32_t*)currentTask->pageDirectory;
     uint32_t *new_pd = memCreatePageDir();
-    if (!new_pd) return -1;
+    if (!new_pd) { asm volatile("sti"); return -1; }
 
     memChangePageDir(new_pd);
     uint32_t entry;
     if (!load_elf(argv[0], &entry)) {
         memChangePageDir(old_pd);
         memFreePageDir(new_pd);
+        asm volatile("sti");
         return -1;
     }
     
@@ -119,13 +117,19 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     regs->eax = 0;
 
     memFreePageDir(old_pd);
-
+    asm volatile("sti");
     return 0;
 }
 
 int run_program(const char *filename) {
+    // Disable interrupts to prevent scheduler from switching CR3 while we load ELF
+    asm volatile("cli");
+
     uint32_t *pd = memCreatePageDir();
-    if (!pd) return 0;
+    if (!pd) {
+        asm volatile("sti");
+        return 0;
+    }
     
     uint32_t *old_pd = memGetCurrentPageDir();
     memChangePageDir(pd);
@@ -134,6 +138,7 @@ int run_program(const char *filename) {
     if (!load_elf(filename, &entry)) {
         memChangePageDir(old_pd);
         memFreePageDir(pd);
+        asm volatile("sti");
         return 0;
     }
     
@@ -150,5 +155,7 @@ int run_program(const char *filename) {
     memChangePageDir(old_pd);
     
     Task *t = createUserTaskWithPageDir((void(*)(void))entry, pd, final_user_esp);
+    
+    asm volatile("sti");
     return t ? t->id : 0;
 }

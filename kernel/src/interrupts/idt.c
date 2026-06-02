@@ -133,9 +133,11 @@ uint32_t isr_handler(struct InterruptRegisters *regs)
     {
         if (regs->int_no == 14)
         {
-            uint32_t faulting_address;
+            uint32_t faulting_address, cr3;
             __asm__ volatile("mov %%cr2, %0" : "=r"(faulting_address));
-            printf("Page Fault at Virtual Address: 0x%x\n", faulting_address);
+            __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
+            printf("Page Fault at Virtual Address: 0x%x (error code: 0x%x, CR3: 0x%x)\n", 
+                   faulting_address, regs->err_code, cr3);
         }
 
         print(exception_messages[regs->int_no]);
