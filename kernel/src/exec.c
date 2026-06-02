@@ -20,6 +20,7 @@ static inline uint32_t align_up(uint32_t addr) {
 
 // Internal ELF loader: Loads into current address space
 static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
+    printf("ELF %s: Loading ELF executable...\n", filename);
     int fd = vfs_open(filename, 0);
     if (fd < 0) return 0;
 
@@ -39,7 +40,7 @@ static uint32_t load_elf(const char *filename, uint32_t *entry_out) {
         if (phdr[i].type != PT_LOAD) continue;
         uint32_t vaddr = align_down(phdr[i].vaddr);
         uint32_t mem_end = align_up(phdr[i].vaddr + phdr[i].memsz);
-        // printf("DEBUG: Mapping segment at vaddr 0x%x (size 0x%x)\n", phdr[i].vaddr, phdr[i].memsz);
+        printf("DEBUG: Mapping segment at vaddr 0x%x (size 0x%x)\n", phdr[i].vaddr, phdr[i].memsz);
         for (uint32_t addr = vaddr; addr < mem_end; addr += PAGE_SIZE) {
             uint32_t phys = pmmAllocPageFrame();
             // printf("DEBUG: Mapping vaddr 0x%x to paddr 0x%x\n", addr, phys);
@@ -58,6 +59,7 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
     // 1. Parse Args
     char buf[256]; // this is currently in kernel stack 
     strcpy(buf, cmdline); 
+    printf("EXEC CURR TASK: cmdline='%s'\n", buf);
     char *argv[16]; int argc = 0;
     char *token = buf;
     while (*token && argc < 16) {

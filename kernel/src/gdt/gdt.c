@@ -15,7 +15,7 @@ void initGdt(){
     gdt_ptr.base = (uint32_t)&gdt_entries;
 
     setGdtGate(0,0,0,0,0); //Null segment
-    setGdtGate(1,0,0xFFFFFFFF, 0x9A, 0xCF); //Kernel code segment
+    setGdtGate(1,0,0xFFFFFFFF, 0x9A, 0xCF); //Kernel code segment 0x9A = 10011010b, 0xCF = 11001111b 
     setGdtGate(2,0,0xFFFFFFFF, 0x92, 0xCF); //Kernel data segment
     setGdtGate(3,0,0xFFFFFFFF, 0xFA, 0xCF); //User code segment
     setGdtGate(4,0,0xFFFFFFFF, 0xF2, 0xCF); //User data segment

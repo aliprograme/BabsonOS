@@ -22,16 +22,25 @@ void initIdt()
 
     memset(&idt, 0, sizeof(idt_entry) * 256);
 
-    outPortB(0x20, 0x11);
-    outPortB(0xA0, 0x11);
-    outPortB(0x21, 0x20);
-    outPortB(0xA1, 0x28);
-    outPortB(0x21, 0x04);
-    outPortB(0xA1, 0x02);
-    outPortB(0x21, 0x01);
-    outPortB(0xA1, 0x01);
-    outPortB(0x21, 0x0);
-    outPortB(0xA1, 0x0);
+    // Step 1: ICW1 - Start initialization in cascade mode, expecting ICW4
+    outPortB(0x20, 0x11); // Master PIC: Initialize, edge-triggered mode, expects ICW4
+    outPortB(0xA0, 0x11); // Slave PIC:  Initialize, edge-triggered mode, expects ICW4
+
+    // Step 2: ICW2 - Remap the interrupt vector offsets (avoids conflicts with CPU exceptions)
+    outPortB(0x21, 0x20); // Master PIC: Map IRQ0-IRQ7 to CPU interrupts 0x20 - 0x27 (32-39)
+    outPortB(0xA1, 0x28); // Slave PIC:  Map IRQ8-IRQ15 to CPU interrupts 0x28 - 0x2F (40-47)
+
+    // Step 3: ICW3 - Setup cascading configuration between Master and Slave
+    outPortB(0x21, 0x04); // Master PIC: Tell it that a slave PIC is connected to IRQ2 (0000 0100b)
+    outPortB(0xA1, 0x02); // Slave PIC:  Tell it its cascade identity (joined to Master's IRQ2)
+
+    // Step 4: ICW4 - Set environment mode
+    outPortB(0x21, 0x01); // Master PIC: Set 8086/88 mode, normal EOI (End of Interrupt)
+    outPortB(0xA1, 0x01); // Slave PIC:  Set 8086/88 mode, normal EOI
+
+    // Step 5: OCW1 - Interrupt Masks (Interrupt Mask Register)
+    outPortB(0x21, 0x00); // Master PIC: Enable all IRQs (clear all masks)
+    outPortB(0xA1, 0x00); // Slave PIC:  Enable all IRQs (clear all masks)
 
     for (int i = 0; i < 32; i++)
         setIdtGate(i, 0, 0x08, 0x8E); // Placeholders
@@ -144,12 +153,11 @@ uint32_t isr_handler(struct InterruptRegisters *regs)
 
 void *irq_routines[16] = {0};
 
-void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r)) 
-{ 
+void irq_install_handler(int irq, void (*handler)(struct InterruptRegisters *r))
+{
     // printf("DEBUD: irq hander address %p , irq number %d \n",handler,irq);
     irq_routines[irq] = handler;
-
- }
+}
 
 void irq_uninstall_handler(int irq) { irq_routines[irq] = 0; }
 
