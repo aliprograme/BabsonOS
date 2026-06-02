@@ -1,27 +1,26 @@
 #include "stdio.h"
 #include "vga.h"
 #include "serial.h"
+#include "framebuffer.h"
 
 const char lowerChars[] = "0123456789abcdef";
-const char upperChars[] = "0123456789ABCDEF";\
-
-
-
-// void putc(char c) {
-//     char buf[2] = {c, '\0'};
-//     print(buf);
-// }
+const char upperChars[] = "0123456789ABCDEF";
 
 void putc(char c)
 {
     serial_write_char(c);
+    if (fb_is_initialized()) {
+        char str[2] = {c, '\0'};
+        fb_puts(str, 0xFFFFFF);
+    }
 }
 
 void puts(const char* s)
 {
     while (*s)
-        serial_write_char(*s++);
+        putc(*s++);
 }
+
 
 // void puts(const char* s) {
 //     print(s);
@@ -81,10 +80,10 @@ void printf(const char* fmt, ...) {
     }
 }
 
-int* printf_number(int* argp, int length, bool sign, int radix, bool upper) {
+int* printf_number(int* argp, int length, int sign, int radix, int upper) {
     char buffer[64];
     uint64_t number;
-    bool is_negative = false;
+    int is_negative = 0;
     const char* chars = upper ? upperChars : lowerChars;
 
     // Extracting the number based on length

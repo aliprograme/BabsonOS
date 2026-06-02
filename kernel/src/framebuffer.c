@@ -9,6 +9,12 @@
 static framebuffer_t fb;
 static int cursor_x = 0;
 static int cursor_y = 0;
+static bool initialized = false;
+
+bool fb_is_initialized(void)
+{
+    return initialized;
+}
 
 framebuffer_t* fb_get(void)
 {
@@ -32,6 +38,7 @@ void fb_init(struct multiboot_info *bootInfo)
     fb.size = (fb.size + 0xFFF) & ~0xFFF;
 
     printf("[FB] phys=0x%x size=%u\n", fb.phys_addr, fb.size);
+    initialized = true;
 }
 
 void fb_map(void)

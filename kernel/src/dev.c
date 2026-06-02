@@ -5,6 +5,8 @@
 #include "util.h"
 #include "keyboard_buffer.h"
 #include "vga.h"
+#include "console.h"
+#include "framebuffer.h"
 
 #define MAX_DEV_NODES 32
 
@@ -18,7 +20,9 @@ static int dev_node_count = 0;
 static uint32_t vga_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     (void)node; (void)offset;
     for (uint32_t i = 0; i < size; i++) {
-        putc(buffer[i]);
+        // putc(buffer[i]);
+        char str[2] = {buffer[i], '\0'};
+        fb_puts(str, 0xFFFFFF);
     }
     return size;
 }

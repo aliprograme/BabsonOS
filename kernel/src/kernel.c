@@ -24,6 +24,7 @@
 #include "serial.h"
 #include "e1000.h"
 #include "framebuffer.h"
+#include "console.h"
 
 RTC_Time time;
 
@@ -109,6 +110,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
 
     fb_init(bootInfo);
     fb_map(); // MUST be before ANY drawing
+    console_init();
 
     fb_fill(0x000000); // black screen
     fb_puts("Hello, BabsonOS!\nFramebuffer initialization complete.", 0xFFFFFF);

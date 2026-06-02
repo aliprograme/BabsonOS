@@ -7,7 +7,7 @@ void puts(const char* str);
 void printf(const char* fmt, ...);
 
 // Helper for number formatting
-int* printf_number(int* argp, int length, bool sign, int radix, bool upper);
+int* printf_number(int* argp, int length, int sign, int radix, int upper);
 
 // Assembly bridge
 extern void x86_div64_32(uint64_t dividend, uint32_t divisor, uint64_t* quotient, uint32_t* remainder);
