@@ -7,6 +7,8 @@
 #define FB_VIRT_BASE 0xE0000000
 
 static framebuffer_t fb;
+static int cursor_x = 0;
+static int cursor_y = 0;
 
 framebuffer_t* fb_get(void)
 {
@@ -82,4 +84,27 @@ void fb_fill(uint32_t color)
 
     for (uint32_t i = 0; i < pixels; i++)
         fb_ptr[i] = color;
+}
+
+void fb_puts(const char *str, uint32_t color)
+{
+    while (*str)
+    {
+        if (*str == '\n')
+        {
+            cursor_x = 0;
+            cursor_y += 16;
+        }
+        else
+        {
+            fb_putc(cursor_x, cursor_y, *str, color);
+            cursor_x += 8;
+            if (cursor_x + 8 >= (int)fb.width)
+            {
+                cursor_x = 0;
+                cursor_y += 16;
+            }
+        }
+        str++;
+    }
 }

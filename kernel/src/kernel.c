@@ -111,8 +111,7 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     fb_map(); // MUST be before ANY drawing
 
     fb_fill(0x000000); // black screen
-    fb_putpixel(10, 10, 0x00FF00);
-    fb_putc(30, 30, 'A', 0xFFFFFF); // Added test character rendering
+    fb_puts("Hello, BabsonOS!\nFramebuffer initialization complete.", 0xFFFFFF);
 
     // 7. Temporary RAMDisk Storage Allocation
 
