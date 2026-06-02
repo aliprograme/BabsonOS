@@ -4,7 +4,7 @@
 #include "kmalloc.h"
 #include "util.h"
 
-static uint32_t tarfs_virtual_start = 0xE0000000;
+static uint32_t tarfs_virtual_start = 0xC1000000;
 static uint32_t tarfs_size = 0;
 
 static uint32_t tar_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer);

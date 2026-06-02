@@ -228,3 +228,20 @@ void console_get_cursor(int *x, int *y)
     if (x) *x = cursor_x;
     if (y) *y = cursor_y;
 }
+
+void console_set_cursor_visible(int visible)
+{
+    if (cursor_visible == visible) return;
+
+    if (cursor_visible) {
+        // Erase current cursor
+        draw_char_at(cursor_x, cursor_y, (char)char_buffer[cursor_y][cursor_x],
+                     fg_buffer[cursor_y][cursor_x], bg_buffer[cursor_y][cursor_x]);
+    }
+
+    cursor_visible = visible;
+
+    if (cursor_visible) {
+        console_update_cursor();
+    }
+}

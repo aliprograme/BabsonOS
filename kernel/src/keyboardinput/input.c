@@ -40,8 +40,13 @@ void redraw_line() {
     int width = fb_is_initialized() ? console_width : VGA_WIDTH;
     int height = fb_is_initialized() ? console_height : VGA_HEIGHT;
 
+    if (fb_is_initialized()) {
+        console_set_cursor_visible(0);
+    }
+
     int total_chars = start_col + input_length;
     int needed_rows = (total_chars + width - 1) / width;
+    // ... rest of logic remains similar, but we wrap it in cursor visibility toggle
 
     while (start_line + needed_rows > height && start_line > 0) {
         if (fb_is_initialized()) {
@@ -108,6 +113,7 @@ void redraw_line() {
 
     if (fb_is_initialized()) {
         console_set_cursor(final_cursor_x, final_cursor_y);
+        console_set_cursor_visible(1);
     } else {
         line = final_cursor_y;
         column = final_cursor_x;

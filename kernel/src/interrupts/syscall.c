@@ -13,6 +13,9 @@
 #include "sys_mount.h"
 #include "ksocket.h"
 #include "dns.h"
+#include "console.h"
+#include "framebuffer.h"
+#include "input.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -60,14 +63,18 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         const char *str = (const char *)regs->ebx;
         printf("%s", str);
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
     }
 
     case SYS_CLEAR:
-        Reset();
+        if (fb_is_initialized()) {
+            console_clear();
+        } else {
+            Reset();
+        }
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
 
     case SYS_READ:
@@ -119,7 +126,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
             }
         }
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
     }
 
@@ -134,7 +141,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
                 putc(data[i]);
             printf("\n");
             clear_input_buffer();
-            start_line = line;
+            update_start_line();
         }
         else
         {
@@ -146,7 +153,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_PS:
         listProcesses();
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
 
     case SYS_UPTIME:
@@ -154,7 +161,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
                clock_hours, clock_minutes, clock_seconds,
                (uint32_t)getTicks(), (uint32_t)getUptimeSeconds());
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
 
     case SYS_REBOOT:
@@ -169,7 +176,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         printf("Memory Usage: %d / %d pages used (%d KB free)\n",
                total - free, total, (free * 4096) / 1024);
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
     }
 
@@ -184,7 +191,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         }
         killTask(pid);
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
     }
 
@@ -216,7 +223,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_HEAP:
         kmalloc_debug_dump();
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
 
     case SYS_FIND_PID:
@@ -547,7 +554,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         printf("  reboot                  - Reboot the system\n");
         printf("  kill <PID>              - Kill/Stop process\n");
         clear_input_buffer();
-        start_line = line;
+        update_start_line();
         break;
 
     default:

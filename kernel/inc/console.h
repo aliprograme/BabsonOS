@@ -8,7 +8,7 @@
 #define CONSOLE_MAX_HEIGHT  100
 
 // Default colors
-#define CONSOLE_FG_DEFAULT  0xAAAAAA  // Light grey
+#define CONSOLE_FG_DEFAULT  0xFFFFFF  // White
 #define CONSOLE_BG_DEFAULT  0x000000  // Black
 
 extern int cursor_x;
@@ -27,5 +27,6 @@ void console_scroll(int lines);
 void console_update_cursor(void);
 void console_set_cursor(int x, int y);
 void console_get_cursor(int *x, int *y);
+void console_set_cursor_visible(int visible);
 
 #endif
