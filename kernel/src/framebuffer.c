@@ -2,6 +2,7 @@
 #include "memory.h"
 #include "stdio.h"
 #include "multiboot.h"
+#include "font8x16.h"
 
 #define FB_VIRT_BASE 0xE0000000
 
@@ -55,6 +56,23 @@ void fb_putpixel(int x, int y, uint32_t color)
     uint32_t *fb_ptr = (uint32_t*)fb.virt_addr;
     uint32_t index = (fb.pitch / 4) * y + x;
     fb_ptr[index] = color;
+}
+
+void fb_putc(int x, int y, char c, uint32_t color)
+{
+    const uint8_t *glyph = font8x16[(unsigned char)c];
+
+    for (int i = 0; i < 16; i++)
+    {
+        uint8_t row = glyph[i];
+        for (int j = 0; j < 8; j++)
+        {
+            if (row & (0x80 >> j))
+            {
+                fb_putpixel(x + j, y + i, color);
+            }
+        }
+    }
 }
 
 void fb_fill(uint32_t color)

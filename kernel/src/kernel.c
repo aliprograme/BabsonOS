@@ -112,9 +112,10 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
 
     fb_fill(0x000000); // black screen
     fb_putpixel(10, 10, 0x00FF00);
-
+    fb_putc(30, 30, 'A', 0xFFFFFF); // Added test character rendering
 
     // 7. Temporary RAMDisk Storage Allocation
+
     extern fs_node_t *init_ramdisk_vfs(void);
     vfs_mkdir("/tmp");
     vfs_mount_to("/tmp", init_ramdisk_vfs());

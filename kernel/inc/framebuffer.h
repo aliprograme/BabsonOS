@@ -20,6 +20,7 @@ void fb_init(struct multiboot_info *bootInfo);
 void fb_map(void);
 
 void fb_putpixel(int x, int y, uint32_t color);
+void fb_putc(int x, int y, char c, uint32_t color);
 void fb_fill(uint32_t color);
 
 framebuffer_t* fb_get(void);
