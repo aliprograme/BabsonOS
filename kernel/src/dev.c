@@ -10,19 +10,14 @@
 
 #define MAX_DEV_NODES 32
 
-// Dynamic DevFS Registry Tracking States
 static fs_node_t *dev_root;
 static fs_node_t *dev_nodes[MAX_DEV_NODES];
 static int dev_node_count = 0;
 
-/* ---------------- VFS CHARACTER DEVICE HOOKS ---------------- */
-
 static uint32_t vga_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     (void)node; (void)offset;
     for (uint32_t i = 0; i < size; i++) {
-        // putc(buffer[i]);
-        char str[2] = {buffer[i], '\0'};
-        fb_puts(str, 0xFFFFFF);
+        putc(buffer[i]);
     }
     return size;
 }
@@ -35,8 +30,6 @@ static uint32_t keyboard_read(fs_node_t *node, uint32_t offset, uint32_t size, u
 static void dev_close(fs_node_t *node) {
     (void)node;
 }
-
-/* ---------------- BLOCK VFS READ/WRITE SECTOR ADAPTERS ---------------- */
 
 static uint32_t hda_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     block_device_t *dev = (block_device_t *)node->ptr;
@@ -72,7 +65,6 @@ static uint32_t hda_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8
     uint8_t *temp = kmalloc(sector_count * sector_size);
     if (!temp) return 0;
 
-    // Read modified sector bounds into buffer safely to protect untouched neighboring data
     if (!dev->read(dev, start_sector, sector_count, temp)) {
         kfree(temp);
         return 0;
@@ -84,8 +76,6 @@ static uint32_t hda_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8
 
     return success ? size : 0;
 }
-
-/* ---------------- DEVFS VFS ROUTING CORE ---------------- */
 
 static struct dirent *dev_readdir(fs_node_t *node, uint32_t index) {
     (void)node;
@@ -108,8 +98,6 @@ static fs_node_t *dev_finddir(fs_node_t *node, char *name) {
     return NULL;
 }
 
-/* ---------------- REGISTRATION EXPORTS ---------------- */
-
 void vfs_register_block_device(const char *name, block_device_t *dev) {
     if (dev_node_count >= MAX_DEV_NODES) {
         printf("VFS: Cannot register device /dev/%s. Max /dev slots reached.\n", name);
@@ -128,7 +116,6 @@ void vfs_register_block_device(const char *name, block_device_t *dev) {
     node->ptr   = (void *)dev; 
 
     dev_nodes[dev_node_count++] = node;
-    // printf("[DEVFS]: Registered block device /dev/%s\n", name);
 }
 
 void init_dev_vfs(void) {
@@ -140,7 +127,6 @@ void init_dev_vfs(void) {
     dev_root->finddir = dev_finddir;
     dev_root->close = dev_close;
 
-    // Build Static Character Devices
     fs_node_t *vga_node = kmalloc(sizeof(fs_node_t));
     memset(vga_node, 0, sizeof(fs_node_t));
     strcpy(vga_node->name, "vga");

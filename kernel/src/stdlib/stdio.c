@@ -2,6 +2,7 @@
 #include "vga.h"
 #include "serial.h"
 #include "framebuffer.h"
+#include "console.h"
 
 const char lowerChars[] = "0123456789abcdef";
 const char upperChars[] = "0123456789ABCDEF";
@@ -10,8 +11,10 @@ void putc(char c)
 {
     serial_write_char(c);
     if (fb_is_initialized()) {
+        console_putchar(c);
+    } else {
         char str[2] = {c, '\0'};
-        fb_puts(str, 0xFFFFFF);
+        print(str);
     }
 }
 
@@ -20,11 +23,6 @@ void puts(const char* s)
     while (*s)
         putc(*s++);
 }
-
-
-// void puts(const char* s) {
-//     print(s);
-// }
 
 void printf(const char* fmt, ...) {
     int* argp = (int*)&fmt;
@@ -86,7 +84,6 @@ int* printf_number(int* argp, int length, int sign, int radix, int upper) {
     int is_negative = 0;
     const char* chars = upper ? upperChars : lowerChars;
 
-    // Extracting the number based on length
     if (length == PRINTF_LENGTH_LONG_LONG) {
         number = *(uint64_t*)argp;
         argp += 2;

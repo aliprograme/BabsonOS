@@ -3,9 +3,9 @@
 #include "util.h"
 #include "memory.h"
 
-extern uint32_t _kernel_start; // Defined in the linker script
-extern uint32_t _kernel_end;   // Defined in the linker script
-extern uint32_t initial_page_dir[1024]; // Bootloader's initial page directory
+extern uint32_t _kernel_start;
+extern uint32_t _kernel_end;
+extern uint32_t initial_page_dir[1024];
 
 static uint32_t pageFrameMin;
 static uint32_t pageFrameMax;
@@ -39,9 +39,7 @@ uint32_t* memGetCurrentPageDir(){
 
 void memChangePageDir(uint32_t* pd){
     uint32_t pd_phys = ((uint32_t)pd) - KERNEL_START;
-    asm volatile("mov %0, %%cr3\n\t"
-                 "mov %%cr3, %%eax\n\t"
-                 "mov %%eax, %%cr3" :: "r"(pd_phys) : "eax", "memory");
+    asm volatile("mov %0, %%cr3" :: "r"(pd_phys) : "memory");
 }
 
 uint32_t memGetPageDirPhys(uint32_t* dir)
@@ -54,7 +52,7 @@ void syncPageDirs(){
         if (pageDirUsed[i]){
             uint32_t* pageDir = pageDirs[i];
             for (int j = 768; j < 1023; j++){
-                pageDir[j] = kernel_pagedir[j] & ~PAGE_FLAG_OWNER;
+                pageDir[j] = kernel_pagedir[j];
             }
         }
     }
@@ -104,7 +102,12 @@ void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags){
     if (!(pageDir[pdIndex] & PAGE_FLAG_PRESENT)){
         uint32_t ptPAddr = pmmAllocPageFrame();
         pageDir[pdIndex] = ptPAddr | PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE | (flags & PAGE_FLAG_USER);
-        invalidate((uint32_t)pt);
+        
+        // Force CR3 reload to ensure the new PDE is visible for recursive mapping
+        uint32_t cr3;
+        asm volatile("mov %%cr3, %0" : "=r"(cr3));
+        asm volatile("mov %0, %%cr3" :: "r"(cr3));
+
         for (uint32_t i = 0; i < 1024; i++){
             pt[i] = 0;
         }
@@ -113,8 +116,15 @@ void memMapPage(uint32_t virtualAddr, uint32_t physAddr, uint32_t flags){
             syncPageDirs();
         }
     } else {
-        if (flags & PAGE_FLAG_USER) {
-            pageDir[pdIndex] |= PAGE_FLAG_USER;
+        uint32_t update = 0;
+        if ((flags & PAGE_FLAG_USER) && !(pageDir[pdIndex] & PAGE_FLAG_USER)) update |= PAGE_FLAG_USER;
+        if ((flags & PAGE_FLAG_WRITE) && !(pageDir[pdIndex] & PAGE_FLAG_WRITE)) update |= PAGE_FLAG_WRITE;
+        if (update) {
+            pageDir[pdIndex] |= update;
+            if (pdIndex >= 768 && pdIndex < 1023) {
+                kernel_pagedir[pdIndex] = pageDir[pdIndex];
+                syncPageDirs();
+            }
         }
     }
 
@@ -247,7 +257,6 @@ void memSetupCleanPaging(void) {
     uint32_t kpd_phys = ((uint32_t)kernel_pagedir) - KERNEL_START;
     kernel_pagedir[1023] = kpd_phys | PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE;
 
-    uint32_t kpd_phys_val = ((uint32_t)kernel_pagedir) - KERNEL_START;
     memChangePageDir(kernel_pagedir);
 
     uint32_t cr4;

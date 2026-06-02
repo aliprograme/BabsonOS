@@ -7,38 +7,44 @@
 #define FONT_WIDTH   8
 #define FONT_HEIGHT  16
 
+int console_width = 80;
+int console_height = 25;
+
 static uint32_t fg_color = CONSOLE_FG_DEFAULT;
 static uint32_t bg_color = CONSOLE_BG_DEFAULT;
-// static int cursor_x = 0;
-// static int cursor_y = 0;
-// In console.c - change from static to global
-int cursor_x = 0;   // was: static int cursor_x
-int cursor_y = 0;   // was: static int cursor_y
-static int cursor_visible = 1;
 
-// Simple cursor blink state
-static uint32_t cursor_blink_counter = 0;
+int cursor_x = 0;
+int cursor_y = 0;
+static int cursor_visible = 1;
 static int cursor_blink_on = 1;
 
-// Character grid buffer for scrolling/redraw
-static uint16_t char_buffer[CONSOLE_HEIGHT][CONSOLE_WIDTH];
-static uint32_t fg_buffer[CONSOLE_HEIGHT][CONSOLE_WIDTH];
-static uint32_t bg_buffer[CONSOLE_HEIGHT][CONSOLE_WIDTH];
+// Static buffers to ensure stability during early boot and task switching
+static uint16_t char_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];
+static uint32_t fg_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];
+static uint32_t bg_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];
 
 static framebuffer_t *fb;
 
 void console_init(void)
 {
     fb = fb_get();
+    if (fb && fb_is_initialized()) {
+        console_width = fb->width / FONT_WIDTH;
+        console_height = fb->height / FONT_HEIGHT;
+        if (console_width > CONSOLE_MAX_WIDTH) console_width = CONSOLE_MAX_WIDTH;
+        if (console_height > CONSOLE_MAX_HEIGHT) console_height = CONSOLE_MAX_HEIGHT;
+    }
     console_clear();
 }
 
 void console_clear(void)
 {
-    fb_fill(bg_color);
+    if (fb_is_initialized()) {
+        fb_fill(bg_color);
+    }
 
-    for (int y = 0; y < CONSOLE_HEIGHT; y++) {
-        for (int x = 0; x < CONSOLE_WIDTH; x++) {
+    for (int y = 0; y < CONSOLE_MAX_HEIGHT; y++) {
+        for (int x = 0; x < CONSOLE_MAX_WIDTH; x++) {
             char_buffer[y][x] = ' ';
             fg_buffer[y][x] = fg_color;
             bg_buffer[y][x] = bg_color;
@@ -49,24 +55,23 @@ void console_clear(void)
     cursor_y = 0;
 }
 
-// Draw a single character at grid position (gx, gy)
 static void draw_char_at(int gx, int gy, char c, uint32_t fg, uint32_t bg)
 {
-    if (gx < 0 || gx >= CONSOLE_WIDTH || gy < 0 || gy >= CONSOLE_HEIGHT)
+    if (gx < 0 || gx >= console_width || gy < 0 || gy >= console_height)
         return;
+
+    if (!fb_is_initialized()) return;
 
     const uint8_t *glyph = font8x16[(unsigned char)c];
     int px = gx * FONT_WIDTH;
     int py = gy * FONT_HEIGHT;
 
-    // Draw background rectangle
     for (int row = 0; row < FONT_HEIGHT; row++) {
         for (int col = 0; col < FONT_WIDTH; col++) {
             fb_putpixel(px + col, py + row, bg);
         }
     }
 
-    // Draw glyph pixels
     for (int row = 0; row < FONT_HEIGHT; row++) {
         uint8_t row_bits = glyph[row];
         for (int col = 0; col < FONT_WIDTH; col++) {
@@ -77,11 +82,10 @@ static void draw_char_at(int gx, int gy, char c, uint32_t fg, uint32_t bg)
     }
 }
 
-// Redraw the entire console from buffer
 static void redraw_console(void)
 {
-    for (int y = 0; y < CONSOLE_HEIGHT; y++) {
-        for (int x = 0; x < CONSOLE_WIDTH; x++) {
+    for (int y = 0; y < console_height; y++) {
+        for (int x = 0; x < console_width; x++) {
             draw_char_at(x, y, (char)char_buffer[y][x], fg_buffer[y][x], bg_buffer[y][x]);
         }
     }
@@ -90,20 +94,18 @@ static void redraw_console(void)
 void console_scroll(int lines)
 {
     if (lines <= 0) return;
-    if (lines > CONSOLE_HEIGHT) lines = CONSOLE_HEIGHT;
+    if (lines > console_height) lines = console_height;
 
-    // Scroll character buffers up
-    for (int y = 0; y < CONSOLE_HEIGHT - lines; y++) {
-        for (int x = 0; x < CONSOLE_WIDTH; x++) {
+    for (int y = 0; y < console_height - lines; y++) {
+        for (int x = 0; x < console_width; x++) {
             char_buffer[y][x] = char_buffer[y + lines][x];
             fg_buffer[y][x] = fg_buffer[y + lines][x];
             bg_buffer[y][x] = bg_buffer[y + lines][x];
         }
     }
 
-    // Clear new lines at bottom
-    for (int y = CONSOLE_HEIGHT - lines; y < CONSOLE_HEIGHT; y++) {
-        for (int x = 0; x < CONSOLE_WIDTH; x++) {
+    for (int y = console_height - lines; y < console_height; y++) {
+        for (int x = 0; x < console_width; x++) {
             char_buffer[y][x] = ' ';
             fg_buffer[y][x] = fg_color;
             bg_buffer[y][x] = bg_color;
@@ -118,7 +120,6 @@ void console_scroll(int lines)
 
 void console_putchar(char c)
 {
-    // Handle cursor blink - erase old cursor first
     if (cursor_visible && cursor_blink_on) {
         draw_char_at(cursor_x, cursor_y, (char)char_buffer[cursor_y][cursor_x],
                      fg_buffer[cursor_y][cursor_x], bg_buffer[cursor_y][cursor_x]);
@@ -137,7 +138,7 @@ void console_putchar(char c)
                 cursor_x--;
             } else if (cursor_y > 0) {
                 cursor_y--;
-                cursor_x = CONSOLE_WIDTH - 1;
+                cursor_x = console_width - 1;
             }
             char_buffer[cursor_y][cursor_x] = ' ';
             fg_buffer[cursor_y][cursor_x] = fg_color;
@@ -154,11 +155,11 @@ void console_putchar(char c)
                 return;
             }
         default:
-            if (cursor_x >= CONSOLE_WIDTH) {
+            if (cursor_x >= console_width) {
                 cursor_x = 0;
                 cursor_y++;
             }
-            if (cursor_y >= CONSOLE_HEIGHT) {
+            if (cursor_y >= console_height) {
                 console_scroll(1);
             }
             char_buffer[cursor_y][cursor_x] = c;
@@ -169,14 +170,13 @@ void console_putchar(char c)
             break;
     }
 
-    if (cursor_y >= CONSOLE_HEIGHT) {
+    if (cursor_y >= console_height) {
         console_scroll(1);
     }
 
-    // Draw cursor
     if (cursor_visible) {
         draw_char_at(cursor_x, cursor_y, (char)char_buffer[cursor_y][cursor_x],
-                     bg_color, fg_color);  // Inverted cursor
+                     bg_color, fg_color);
     }
 }
 
@@ -199,9 +199,32 @@ void console_set_bg(uint32_t color)
 
 void console_update_cursor(void)
 {
-    // Draw cursor at current position (inverted colors)
     if (cursor_visible) {
         draw_char_at(cursor_x, cursor_y, (char)char_buffer[cursor_y][cursor_x],
                      bg_color, fg_color);
     }
+}
+
+void console_set_cursor(int x, int y)
+{
+    if (cursor_visible) {
+         draw_char_at(cursor_x, cursor_y, (char)char_buffer[cursor_y][cursor_x],
+                     fg_buffer[cursor_y][cursor_x], bg_buffer[cursor_y][cursor_x]);
+    }
+
+    cursor_x = x;
+    cursor_y = y;
+
+    if (cursor_x < 0) cursor_x = 0;
+    if (cursor_x >= console_width) cursor_x = console_width - 1;
+    if (cursor_y < 0) cursor_y = 0;
+    if (cursor_y >= console_height) cursor_y = console_height - 1;
+
+    console_update_cursor();
+}
+
+void console_get_cursor(int *x, int *y)
+{
+    if (x) *x = cursor_x;
+    if (y) *y = cursor_y;
 }

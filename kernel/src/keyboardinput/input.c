@@ -1,26 +1,23 @@
-#include "vga.h"
 #include "stdint.h"
 #include "stdio.h"
 #include "input.h"
+#include "vga.h"
+#include "console.h"
+#include "framebuffer.h"
 
 #define MAX_INPUT 256
-#define VGA_WIDTH 80
+#define NULL ((void*)0)
 
 char input_buffer[MAX_INPUT];
 int input_length = 0;
 int cursor_pos = 0;
-int prompt_offset = 2;
 int start_line = 0; 
+int start_col = 0;
 
-extern uint16_t column;
-extern uint16_t line;
-extern uint16_t* const vga ;
-extern uint16_t currentColor;
-
-
-// ================= INSERT =================
 void insert_char(char c)
 {
+    if (input_length >= MAX_INPUT - 1) return;
+
     for (int i = input_length; i > cursor_pos; i--) {
         input_buffer[i] = input_buffer[i - 1];
     }
@@ -30,75 +27,95 @@ void insert_char(char c)
     cursor_pos++;
 }
 
-// Add this to your global variables in input.c
-
-
-// Call this when you first print the prompt (e.g., in main or after a command)
 void update_start_line() {
-    start_line = line;
+    if (fb_is_initialized()) {
+        console_get_cursor(&start_col, &start_line);
+    } else {
+        start_line = line;
+        start_col = column;
+    }
 }
+
 void redraw_line() {
-    int total_chars = 2 + input_length;
-    int needed_rows = (total_chars + VGA_WIDTH - 1) / VGA_WIDTH;  // Proper ceiling
+    int width = fb_is_initialized() ? console_width : VGA_WIDTH;
+    int height = fb_is_initialized() ? console_height : VGA_HEIGHT;
 
-    if (needed_rows > VGA_HEIGHT) {
-        needed_rows = VGA_HEIGHT;
+    int total_chars = start_col + input_length;
+    int needed_rows = (total_chars + width - 1) / width;
+
+    while (start_line + needed_rows > height && start_line > 0) {
+        if (fb_is_initialized()) {
+            console_scroll(1);
+        } else {
+            scrollUp();
+        }
+        start_line--;
     }
 
-    while (start_line + needed_rows > VGA_HEIGHT && start_line > 0) {
-        scrollUp();
+    if (start_line < 0) start_line = 0;
+
+    if (fb_is_initialized()) {
+        console_set_cursor(start_col, start_line);
+    } else {
+        line = start_line;
+        column = start_col;
     }
 
-    if (start_line + needed_rows > VGA_HEIGHT) {
-        start_line = 0;
-    }
-
-    int cur_v_line = start_line;
-    int cur_v_col = 0;
-
-    // Draw Prompt
-    vga[cur_v_line * VGA_WIDTH + (cur_v_col++)] = '>' | currentColor;
-    vga[cur_v_line * VGA_WIDTH + (cur_v_col++)] = ' ' | currentColor;
-
-    // Draw Buffer
     for (int i = 0; i < input_length; i++) {
-        if (cur_v_col >= VGA_WIDTH) {
-            cur_v_col = 0;
-            cur_v_line++;
+        if (fb_is_initialized()) {
+            console_putchar(input_buffer[i]);
+        } else {
+            if (column >= VGA_WIDTH) {
+                column = 0;
+                line++;
+            }
+            if (line < VGA_HEIGHT) {
+                vga[line * VGA_WIDTH + column] = input_buffer[i] | currentColor;
+            }
+            column++;
         }
-        if (cur_v_line < VGA_HEIGHT) {
-            vga[cur_v_line * VGA_WIDTH + cur_v_col] = input_buffer[i] | currentColor;
-        }
-        cur_v_col++;
     }
 
-    // Clear tail
-    int clear_line = cur_v_line;
-    int clear_col = cur_v_col;
-    for (int i = 0; i < 80; i++) {
-        if (clear_col >= VGA_WIDTH) {
-            clear_col = 0;
-            clear_line++;
-        }
-        if (clear_line < VGA_HEIGHT) {
-            vga[clear_line * VGA_WIDTH + clear_col] = ' ' | currentColor;
-        }
-        clear_col++;
+    int cur_x, cur_y;
+    if (fb_is_initialized()) {
+        console_get_cursor(&cur_x, &cur_y);
+    } else {
+        cur_x = column;
+        cur_y = line;
     }
 
-    // Update global cursor
-    int cursor_total = 2 + cursor_pos;
-    line = start_line + (cursor_total / VGA_WIDTH);
-    column = cursor_total % VGA_WIDTH;
-    
-    // Clamp line to screen bounds
-    if (line >= VGA_HEIGHT) {
-        line = VGA_HEIGHT - 1;
+    for (int i = 0; i < 10; i++) {
+        if (fb_is_initialized()) {
+            int tx, ty;
+            console_get_cursor(&tx, &ty);
+            if (ty >= height) break;
+            console_putchar(' ');
+        } else {
+            if (cur_x >= VGA_WIDTH) {
+                cur_x = 0;
+                cur_y++;
+            }
+            if (cur_y < VGA_HEIGHT) {
+                vga[cur_y * VGA_WIDTH + cur_x] = ' ' | currentColor;
+            }
+            cur_x++;
+        }
     }
 
-    update_cursor();
+    int cursor_total = start_col + cursor_pos;
+    int final_cursor_x = cursor_total % width;
+    int final_cursor_y = start_line + (cursor_total / width);
+
+    if (fb_is_initialized()) {
+        console_set_cursor(final_cursor_x, final_cursor_y);
+    } else {
+        line = final_cursor_y;
+        column = final_cursor_x;
+        if (line >= VGA_HEIGHT) line = VGA_HEIGHT - 1;
+        update_cursor();
+    }
 }
-// ================= MOVE LEFT =================
+
 void move_cursor_left()
 {
     if (cursor_pos > 0) {
@@ -107,7 +124,6 @@ void move_cursor_left()
     redraw_line();
 }
 
-// ================= MOVE RIGHT =================
 void move_cursor_right()
 {
     if (cursor_pos < input_length) {
@@ -120,7 +136,6 @@ void delete_char_before()
 {
     if (cursor_pos == 0) return;
 
-    // shift left
     for (int i = cursor_pos - 1; i < input_length - 1; i++) {
         input_buffer[i] = input_buffer[i + 1];
     }
@@ -146,7 +161,7 @@ void delete_char_at()
 
 char* get_input_buffer()
 {
-    input_buffer[input_length] = '\0'; // null terminate
+    input_buffer[input_length] = '\0';
     return input_buffer;
 }
 
