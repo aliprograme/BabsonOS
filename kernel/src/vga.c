@@ -15,38 +15,38 @@ void Reset()
     column = 0;
     currentColor = defaultColor;
 
-    for (uint16_t y = 0; y < height; y++)
+    for (uint16_t y = 0; y < VGA_HEIGHT; y++)
     {
-        for (uint16_t x = 0; x < width; x++)
+        for (uint16_t x = 0; x < VGA_WIDTH; x++)
         {
-            vga[y * width + x] = ' ' | defaultColor;
+            vga[y * VGA_WIDTH + x] = ' ' | defaultColor;
         }
     }
 }
 
 // In vga.c
 void newLine(){
-    if (line < height - 1){
+    if (line < VGA_HEIGHT - 1){
         line++;
         column = 0;
     } else {
         scrollUp();
-        line = height - 1; // Stay on the bottom row
+        line = VGA_HEIGHT - 1; // Stay on the bottom row
         column = 0;
     }
 }
 
 void scrollUp(){
     // Move rows 1-24 up to 0-23
-    for (uint16_t y = 1; y < height; y++){
-        for (uint16_t x = 0; x < width; x++){
-            vga[(y - 1) * width + x] = vga[y * width + x];
+    for (uint16_t y = 1; y < VGA_HEIGHT; y++){
+        for (uint16_t x = 0; x < VGA_WIDTH; x++){
+            vga[(y - 1) * VGA_WIDTH + x] = vga[y * VGA_WIDTH + x];
         }
     }
 
     // Clear the last line
-    for (uint16_t x = 0; x < width; x++){
-        vga[(height - 1) * width + x] = ' ' | currentColor;
+    for (uint16_t x = 0; x < VGA_WIDTH; x++){
+        vga[(VGA_HEIGHT - 1) * VGA_WIDTH + x] = ' ' | currentColor;
     }
 
     // CRITICAL: Move the prompt's reference point up too!
@@ -57,7 +57,7 @@ void scrollUp(){
 
 void update_cursor()
 {
-    uint16_t pos = line * width + column;
+    uint16_t pos = line * VGA_WIDTH + column;
 
     outPortB(0x3D4, 0x0F);
     outPortB(0x3D5, (uint8_t)(pos & 0xFF));
@@ -84,7 +84,7 @@ void print(const char *s)
                 if (line > 0)
                 {
                     line--;
-                    column = width - 1; // Go to the very last char of previous line
+                    column = VGA_WIDTH - 1; // Go to the very last char of previous line
                 }
                 else
                 {
@@ -96,27 +96,27 @@ void print(const char *s)
                 column--;
             }
             // Clear the character at the NEW position
-            vga[line * width + column] = ' ' | currentColor;
+            vga[line * VGA_WIDTH + column] = ' ' | currentColor;
             break;
         case '\t':
-            if (column == width)
+            if (column == VGA_WIDTH)
             {
                 newLine();
             }
             uint16_t tabLen = 4 - (column % 4);
             while (tabLen != 0)
             {
-                vga[line * width + (column++)] = ' ' | currentColor;
+                vga[line * VGA_WIDTH + (column++)] = ' ' | currentColor;
                 tabLen--;
             }
             break;
         default:
-            if (column == width)
+            if (column == VGA_WIDTH)
             {
                 newLine();
             }
 
-            vga[line * width + (column++)] = *s | currentColor;
+            vga[line * VGA_WIDTH + (column++)] = *s | currentColor;
             break;
         }
         s++;

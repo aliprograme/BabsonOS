@@ -1,0 +1,67 @@
+#include "framebuffer.h"
+#include "memory.h"
+#include "stdio.h"
+#include "multiboot.h"
+
+#define FB_VIRT_BASE 0xE0000000
+
+static framebuffer_t fb;
+
+framebuffer_t* fb_get(void)
+{
+    return &fb;
+}
+
+void fb_init(struct multiboot_info *bootInfo)
+{
+    fb.phys_addr =
+        ((uint64_t)bootInfo->framebuffer_addr_high << 32) |
+        bootInfo->framebuffer_addr_low;
+
+    fb.width  = bootInfo->framebuffer_width;
+    fb.height = bootInfo->framebuffer_height;
+    fb.pitch  = bootInfo->framebuffer_pitch;
+    fb.bpp    = bootInfo->framebuffer_bpp;
+
+    fb.virt_addr = FB_VIRT_BASE;
+
+    fb.size = fb.pitch * fb.height;
+    fb.size = (fb.size + 0xFFF) & ~0xFFF;
+
+    printf("[FB] phys=0x%x size=%u\n", fb.phys_addr, fb.size);
+}
+
+void fb_map(void)
+{
+    uint32_t phys = fb.phys_addr;
+
+    for (uint32_t offset = 0; offset < fb.size; offset += 0x1000)
+    {
+        memMapPage(
+            fb.virt_addr + offset,
+            phys + offset,
+            PAGE_FLAG_PRESENT | PAGE_FLAG_WRITE
+        );
+    }
+
+    printf("[FB] framebuffer mapped at 0x%x\n", fb.virt_addr);
+}
+
+void fb_putpixel(int x, int y, uint32_t color)
+{
+    if (x < 0 || y < 0 || x >= (int)fb.width || y >= (int)fb.height)
+        return;
+
+    uint32_t *fb_ptr = (uint32_t*)fb.virt_addr;
+    uint32_t index = (fb.pitch / 4) * y + x;
+    fb_ptr[index] = color;
+}
+
+void fb_fill(uint32_t color)
+{
+    uint32_t *fb_ptr = (uint32_t*)fb.virt_addr;
+    uint32_t pixels = (fb.pitch / 4) * fb.height;
+
+    for (uint32_t i = 0; i < pixels; i++)
+        fb_ptr[i] = color;
+}

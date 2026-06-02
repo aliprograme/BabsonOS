@@ -1,17 +1,31 @@
 #include "stdio.h"
 #include "vga.h"
+#include "serial.h"
 
 const char lowerChars[] = "0123456789abcdef";
-const char upperChars[] = "0123456789ABCDEF";
+const char upperChars[] = "0123456789ABCDEF";\
 
-void putc(char c) {
-    char buf[2] = {c, '\0'};
-    print(buf);
+
+
+// void putc(char c) {
+//     char buf[2] = {c, '\0'};
+//     print(buf);
+// }
+
+void putc(char c)
+{
+    serial_write_char(c);
 }
 
-void puts(const char* s) {
-    print(s);
+void puts(const char* s)
+{
+    while (*s)
+        serial_write_char(*s++);
 }
+
+// void puts(const char* s) {
+//     print(s);
+// }
 
 void printf(const char* fmt, ...) {
     int* argp = (int*)&fmt;

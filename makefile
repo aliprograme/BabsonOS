@@ -49,7 +49,8 @@ pipe.o ramdisk.o keyboard_buffer.o \
 ata.o block.o ext2.o ext2_vfs.o \
 sys_mount.o mbr.o pci.o e1000.o \
 udp.o tcp.o ksocket.o dns.o \
-ethernet.o arp.o ipv4.o icmp.o 
+ethernet.o arp.o ipv4.o icmp.o \
+serial.o framebuffer.o console.o font8x16.o
 
 # =========================
 # DEFAULT TARGET
@@ -112,6 +113,10 @@ kernel:
 	$(CC) $(CFLAGS) -c $(NET_DIR)/tcp.c -o tcp.o
 	$(CC) $(CFLAGS) -c $(NET_DIR)/ksocket.c -o ksocket.o
 	$(CC) $(CFLAGS) -c $(NET_DIR)/dns.c -o dns.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/serial.c -o serial.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/framebuffer.c -o framebuffer.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/console.c -o console.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/font8x16.c -o font8x16.o
 
 
 # =========================
@@ -189,6 +194,6 @@ run:
     -drive file=disk.img,format=raw,if=ide \
     -device e1000,netdev=net0 \
     -netdev tap,id=net0,ifname=tap0,script=no,downscript=no \
-    -boot order=d
+    -boot order=d -serial stdio
 
 .PHONY: all clean boot kernel link image prepare disk_image copy_programs run

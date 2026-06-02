@@ -39,17 +39,17 @@ void update_start_line() {
 }
 void redraw_line() {
     int total_chars = 2 + input_length;
-    int needed_rows = (total_chars + width - 1) / width;  // Proper ceiling
+    int needed_rows = (total_chars + VGA_WIDTH - 1) / VGA_WIDTH;  // Proper ceiling
 
-    if (needed_rows > height) {
-        needed_rows = height;
+    if (needed_rows > VGA_HEIGHT) {
+        needed_rows = VGA_HEIGHT;
     }
 
-    while (start_line + needed_rows > height && start_line > 0) {
+    while (start_line + needed_rows > VGA_HEIGHT && start_line > 0) {
         scrollUp();
     }
 
-    if (start_line + needed_rows > height) {
+    if (start_line + needed_rows > VGA_HEIGHT) {
         start_line = 0;
     }
 
@@ -57,17 +57,17 @@ void redraw_line() {
     int cur_v_col = 0;
 
     // Draw Prompt
-    vga[cur_v_line * width + (cur_v_col++)] = '>' | currentColor;
-    vga[cur_v_line * width + (cur_v_col++)] = ' ' | currentColor;
+    vga[cur_v_line * VGA_WIDTH + (cur_v_col++)] = '>' | currentColor;
+    vga[cur_v_line * VGA_WIDTH + (cur_v_col++)] = ' ' | currentColor;
 
     // Draw Buffer
     for (int i = 0; i < input_length; i++) {
-        if (cur_v_col >= width) {
+        if (cur_v_col >= VGA_WIDTH) {
             cur_v_col = 0;
             cur_v_line++;
         }
-        if (cur_v_line < height) {
-            vga[cur_v_line * width + cur_v_col] = input_buffer[i] | currentColor;
+        if (cur_v_line < VGA_HEIGHT) {
+            vga[cur_v_line * VGA_WIDTH + cur_v_col] = input_buffer[i] | currentColor;
         }
         cur_v_col++;
     }
@@ -76,24 +76,24 @@ void redraw_line() {
     int clear_line = cur_v_line;
     int clear_col = cur_v_col;
     for (int i = 0; i < 80; i++) {
-        if (clear_col >= width) {
+        if (clear_col >= VGA_WIDTH) {
             clear_col = 0;
             clear_line++;
         }
-        if (clear_line < height) {
-            vga[clear_line * width + clear_col] = ' ' | currentColor;
+        if (clear_line < VGA_HEIGHT) {
+            vga[clear_line * VGA_WIDTH + clear_col] = ' ' | currentColor;
         }
         clear_col++;
     }
 
     // Update global cursor
     int cursor_total = 2 + cursor_pos;
-    line = start_line + (cursor_total / width);
-    column = cursor_total % width;
+    line = start_line + (cursor_total / VGA_WIDTH);
+    column = cursor_total % VGA_WIDTH;
     
     // Clamp line to screen bounds
-    if (line >= height) {
-        line = height - 1;
+    if (line >= VGA_HEIGHT) {
+        line = VGA_HEIGHT - 1;
     }
 
     update_cursor();

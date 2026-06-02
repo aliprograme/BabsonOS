@@ -19,10 +19,10 @@ MBOOT_PAGE_ALIGN    EQU 1 << 0
 ; MBOOT_MEM_INFO (bit 1): Request memory map from the bootloader.
 MBOOT_MEM_INFO      EQU 1 << 1
 
-; MBOOT_USE_GFX (bit 2): Request graphics mode. Set to 0 here (text mode).
-MBOOT_USE_GFX       EQU 0
+; MBOOT_USE_GFX (bit 2): Request graphics mode.
+MBOOT_USE_GFX       EQU 1 << 2
 
-; Combine flags: 0x00000003 (Page Align + Mem Info).
+; Combine flags: 0x00000007 (Page Align + Mem Info + Graphics).
 MBOOT_FLAGS         EQU MBOOT_PAGE_ALIGN | MBOOT_MEM_INFO | MBOOT_USE_GFX
 
 ; Multiboot magic number. Bootloader looks for this at the very start.
@@ -142,8 +142,9 @@ higher_half:
     ; PRESERVE MULTIBOOT INFO
     ; -------------------------------------------------------------------------
     ; GRUB passes magic value in EAX and info struct pointer in EBX.
-    ; We push both so C code (kernel_main) can inspect them later.
-    PUSH ebx                ; Physical (or virtual, depending on GRUB) pointer
+    ; These are PHYSICAL addresses. We push both so C code can inspect them.
+    ; The C entry point will convert bootInfo to virtual address.
+    PUSH ebx                ; PHYSICAL pointer to multiboot info struct
     PUSH eax                ; Multiboot magic (should be 0x2BADB002)
 
     ; -------------------------------------------------------------------------
