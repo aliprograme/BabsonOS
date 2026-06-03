@@ -78,8 +78,8 @@ void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len,
     }
 
     ping_queue[slot].src_ip = ip_hdr->src_ip;
-    ping_queue[slot].id = icmp->id;
-    ping_queue[slot].sequence = icmp->sequence;
+    ping_queue[slot].id = ntohs(icmp->id);
+    ping_queue[slot].sequence = ntohs(icmp->sequence);
     ping_queue[slot].timestamp = timestamp;
     ping_queue[slot].payload_len = payload_len;
     ping_queue[slot].valid = 1;
@@ -89,7 +89,7 @@ void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len,
         ping_queue[slot].payload[i] = icmp_payload[i];
 
     printf("[PING]: Reply queued from 0x%x id=%d seq=%d payload=%d bytes\n",
-           ip_hdr->src_ip, icmp->id, icmp->sequence, payload_len);
+           ip_hdr->src_ip, ping_queue[slot].id, ping_queue[slot].sequence, payload_len);
 }
 
 /* Send ICMP Echo Request */
@@ -108,8 +108,8 @@ int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,
     icmp->type = 8;     /* Echo Request */
     icmp->code = 0;
     icmp->checksum = 0;
-    icmp->id = id;
-    icmp->sequence = sequence;
+    icmp->id = htons(id);
+    icmp->sequence = htons(sequence);
 
     /* Copy payload after ICMP header */
     uint8_t *dst_payload = icmp_buf + sizeof(struct icmp_packet);
@@ -123,7 +123,20 @@ int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,
     printf("[PING TX]: dst=0x%x id=%d seq=%d len=%d\n", 
            dst_ip, id, sequence, icmp_total);
 
-    int ret = ip_send_packet(dst_ip, PROTO_ICMP, icmp, icmp_total);
+    int ret = -1;
+    int retries = 3;
+    while (retries-- > 0) {
+        ret = ip_send_packet(dst_ip, PROTO_ICMP, icmp, icmp_total);
+        if (ret == -2) {
+            /* ARP pending - wait a bit and retry */
+            uint32_t wait_start = getTicks();
+            while (getTicks() - wait_start < 50) {
+                ping_yield();
+            }
+            continue;
+        }
+        break;
+    }
 
     kfree(icmp_buf);
     return ret;

@@ -35,12 +35,12 @@ struct ping_stats {
     unsigned int total_rtt;
 };
 
-/* Parse dotted-decimal IP string to uint32_t */
+/* Parse dotted-decimal IP string to uint32_t (returns host byte order) */
 static unsigned int parse_ip(const char *str)
 {
     unsigned int ip = 0;
     unsigned int octet = 0;
-    int shift = 24;
+    int shift = 0;
 
     for (int i = 0; str[i]; i++) {
         if (str[i] >= '0' && str[i] <= '9') {
@@ -48,7 +48,7 @@ static unsigned int parse_ip(const char *str)
         } else if (str[i] == '.') {
             ip |= (octet << shift);
             octet = 0;
-            shift -= 8;
+            shift += 8;
         } else {
             return 0;  /* Invalid character */
         }
@@ -220,7 +220,9 @@ int main(int argc, char **argv)
         int send_ret = sys_ping_send(dst_ip, ping_id, seq, 
                                      size > 0 ? payload : NULL, size);
         if (send_ret < 0) {
-            printf("ping: send failed (error %d)\n", send_ret);
+            if (send_ret != -2) {
+                printf("ping: send failed (error %d)\n", send_ret);
+            }
             stats.lost++;
             stats.transmitted++;
             continue;
