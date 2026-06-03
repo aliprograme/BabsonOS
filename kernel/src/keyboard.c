@@ -137,14 +137,17 @@ void keyboardHandler(struct InterruptRegisters *regs)
     //     line_ready = true;
     //     break;
     // }
-    case 0x1C:
+    case 0x1C: // ENTER
     {
-        insert_char('\n');
-
+        char *buf = get_input_buffer();
+        while (*buf) {
+            keyboard_buffer_add(*buf++);
+        }
         keyboard_buffer_add('\n');
 
         putc('\n');
-
+        clear_input_buffer();
+        update_start_line();
         break;
     }
 
@@ -156,13 +159,7 @@ void keyboardHandler(struct InterruptRegisters *regs)
 
         if (ch >= 32 && ch < 127)
         {
-            // insert_char((char)ch);
-            // redraw_line();
-
             insert_char((char)ch);
-
-            keyboard_buffer_add((char)ch);
-
             redraw_line();
         }
         break;

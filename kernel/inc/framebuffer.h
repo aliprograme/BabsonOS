@@ -25,6 +25,7 @@ void fb_putpixel(int x, int y, uint32_t color);
 void fb_putc(int x, int y, char c, uint32_t color);
 void fb_puts(const char *str, uint32_t color);
 void fb_fill(uint32_t color);
+void fb_scroll(int lines, uint32_t bg_color);
 
 framebuffer_t* fb_get(void);
 

@@ -96,6 +96,11 @@ void console_scroll(int lines)
     if (lines <= 0) return;
     if (lines > console_height) lines = console_height;
 
+    if (fb_is_initialized()) {
+        console_set_cursor_visible(0);
+        fb_scroll(lines, bg_color);
+    }
+
     for (int y = 0; y < console_height - lines; y++) {
         for (int x = 0; x < console_width; x++) {
             char_buffer[y][x] = char_buffer[y + lines][x];
@@ -115,7 +120,9 @@ void console_scroll(int lines)
     cursor_y -= lines;
     if (cursor_y < 0) cursor_y = 0;
 
-    redraw_console();
+    if (fb_is_initialized()) {
+        console_set_cursor_visible(1);
+    }
 }
 
 void console_putchar(char c)
