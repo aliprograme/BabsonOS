@@ -49,6 +49,7 @@
 /* Networking - ICMP Ping (new) */
 #define SYS_PING_SEND   39
 #define SYS_PING_RECV   40
+#define SYS_KBHIT       41
 
 /* Graphics */
 #define SYS_GFX_PIXEL   60
@@ -56,5 +57,6 @@
 #define SYS_GFX_RECT    62
 #define SYS_GFX_CIRCLE  63
 #define SYS_GFX_BMP     64
+#define SYS_GFX_TEXT    65
 
 #endif

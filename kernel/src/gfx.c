@@ -93,6 +93,15 @@ void gfx_draw_circle_filled(int x0, int y0, int radius, color_t color) {
     }
 }
 
+void gfx_draw_text(int x, int y, const char* str, color_t color) {
+    if (!str) return;
+    int cur_x = x;
+    while (*str) {
+        fb_putc(cur_x, y, *str++, color);
+        cur_x += 8; // 8x16 font assumed based on common OS habits
+    }
+}
+
 // UI helper: A basic classic window frame
 void gfx_draw_window_border(int x, int y, int w, int h, const char* title, color_t bg_color) {
     // Background

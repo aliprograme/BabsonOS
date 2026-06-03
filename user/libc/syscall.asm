@@ -17,6 +17,7 @@ global sys_help
 global sys_find_pid
 global sys_yield
 global sys_wait
+global sys_kbhit
 
 global sys_open
 global sys_close
@@ -45,6 +46,7 @@ global sys_gfx_line
 global sys_gfx_rect
 global sys_gfx_circle
 global sys_gfx_bmp
+global sys_gfx_text
 
 global sys_ping_send
 global sys_ping_recv
@@ -96,9 +98,11 @@ SYS_GFX_LINE    equ 61
 SYS_GFX_RECT    equ 62
 SYS_GFX_CIRCLE  equ 63
 SYS_GFX_BMP     equ 64
+SYS_GFX_TEXT    equ 65
 
 SYS_PING_SEND  equ 39
 SYS_PING_RECV  equ 40
+SYS_KBHIT      equ 41
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -209,6 +213,12 @@ sys_yield:
 sys_wait:
     mov eax, SYS_WAIT
     mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+; ---------------- KBHIT ----------------
+sys_kbhit:
+    mov eax, SYS_KBHIT
     int 0x80
     ret
 
@@ -408,6 +418,16 @@ sys_gfx_bmp:
     mov ebx, [esp + 4]  ; filename
     mov ecx, [esp + 8]  ; x
     mov edx, [esp + 12] ; y
+    int 0x80
+    ret
+
+; ---------------- GFX TEXT ----------------
+sys_gfx_text:
+    mov eax, SYS_GFX_TEXT
+    mov ebx, [esp + 4]  ; x
+    mov ecx, [esp + 8]  ; y
+    mov edx, [esp + 12] ; str
+    mov esi, [esp + 16] ; color
     int 0x80
     ret
 

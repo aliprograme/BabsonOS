@@ -18,6 +18,7 @@
 #include "input.h"
 #include "gfx.h"
 #include "kping.h"
+#include "keyboard_buffer.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -616,6 +617,10 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         regs->eax = gfx_draw_bmp((const char *)regs->ebx, (int)regs->ecx, (int)regs->edx);
         break;
 
+    case SYS_GFX_TEXT:
+        gfx_draw_text((int)regs->ebx, (int)regs->ecx, (const char *)regs->edx, (color_t)regs->esi);
+        break;
+
     case SYS_PING_SEND:
     {
         uint32_t dst_ip = (uint32_t)regs->ebx;
@@ -672,6 +677,10 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         regs->eax = (uint32_t)ret;
         break;
     }
+
+    case SYS_KBHIT:
+        regs->eax = keyboard_buffer_has_data() ? 1 : 0;
+        break;
 
     default:
         printf("BabsonOS: Unknown Syscall ID %d\n", syscall_id);

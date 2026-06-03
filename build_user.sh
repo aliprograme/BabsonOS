@@ -283,5 +283,20 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- DESKTOP ----------------
+echo "[USER] Building DESKTOP..."
+$USER_CC $CFLAGS -c user/programs/desktop.c -o user/build/desktop.o
+
+echo "[USER] Linking PING..."
+$USER_LD -T user/linker.ld \
+    -o initrd/desktop \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/desktop.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."

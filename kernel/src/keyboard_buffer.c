@@ -44,3 +44,8 @@ uint32_t keyboard_buffer_read(char *out, uint32_t max)
 
     return i;
 }
+
+bool keyboard_buffer_has_data(void)
+{
+    return keyboard_index > 0;
+}

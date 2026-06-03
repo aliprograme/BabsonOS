@@ -49,6 +49,7 @@
 /* Networking - ICMP Ping */
 #define SYS_PING_SEND   39
 #define SYS_PING_RECV   40
+#define SYS_KBHIT       41
 
 /* Graphics */
 #define SYS_GFX_PIXEL   60
@@ -56,6 +57,7 @@
 #define SYS_GFX_RECT    62
 #define SYS_GFX_CIRCLE  63
 #define SYS_GFX_BMP     64
+#define SYS_GFX_TEXT    65
 
 /* ---------------- BASIC I/O ---------------- */
 void sys_print(const char* str);
@@ -88,6 +90,7 @@ int sys_find_pid(int pid);
 void sys_ps(void);
 void sys_yield(void);
 int sys_wait(int pid);
+int sys_kbhit(void);
 
 /* ---------------- SYSTEM ---------------- */
 void sys_reboot(void);
@@ -128,6 +131,7 @@ void sys_gfx_line(int x0, int y0, int x1, int y1, color_t color);
 void sys_gfx_rect(int x, int y, int w, int h, color_t color, int filled);
 void sys_gfx_circle(int x0, int y0, int radius, color_t color, int filled);
 int sys_gfx_bmp(const char* filename, int x, int y);
+void sys_gfx_text(int x, int y, const char* str, color_t color);
 
 /* POSIX-like constants */
 #define AF_INET     2
