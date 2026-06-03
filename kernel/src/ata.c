@@ -2,6 +2,7 @@
 #include "util.h"
 #include "block.h"
 #include "stdio.h"
+#include "idt.h"
 
 #define ATA_PRIMARY_DATA        0x1F0
 #define ATA_PRIMARY_ERR         0x1F1
@@ -357,8 +358,15 @@ int ata_read_sectors(uint32_t lba, uint8_t sector_count, uint8_t *target_buffer)
     return ata_block_read(&drive->block_dev, lba, sector_count, target_buffer) ? 0 : -1;
 }
 
+static void dummy_ata_irq_handler(struct InterruptRegisters *regs) {
+    (void)regs;
+    /* ATA IRQ received. We are using PIO polling, so we just acknowledge it implicitly via EOI in irq_handler */
+}
+
 void ata_init() {
     // printf("[ATA]: Initializing ATA controller...\n");
+    
+    irq_install_handler(14, dummy_ata_irq_handler);
     
     /* Initialize primary master */
     ata_drives[0].io_base = ATA_PRIMARY_DATA;

@@ -24,8 +24,8 @@ static uint32_t ext2_vfs_write(fs_node_t *node, uint32_t offset, uint32_t size, 
 static void ext2_vfs_close(fs_node_t *node);
 
 // 🔥 ADD THESE FORWARD DECLARATIONS HERE TO FIX THE COMPILER ERRORS
-static void ext2_vfs_mkdir(fs_node_t *node, const char *name, uint32_t mode);
-static void ext2_vfs_touch(fs_node_t *node, const char *name, uint32_t mode);
+static int ext2_vfs_mkdir(fs_node_t *node, const char *name, uint32_t mode);
+static int ext2_vfs_touch(fs_node_t *node, const char *name, uint32_t mode);
 
 static fs_node_t *ext2_create_vfs_node(ext2_fs_t *fs, uint32_t ino, const char *name, uint32_t flags)
 {
@@ -258,16 +258,16 @@ static struct dirent *ext2_vfs_readdir(fs_node_t *node, uint32_t index)
     return NULL;
 }
 
-static void ext2_vfs_mkdir(fs_node_t *node, const char *name, uint32_t mode) {
+static int ext2_vfs_mkdir(fs_node_t *node, const char *name, uint32_t mode) {
     (void)mode; // Suppress unused parameter warning cleanly
     uint32_t ext_mode = EXT2_S_IFDIR | 0755; 
-    ext2_vfs_create_node(node, name, ext_mode, EXT2_FT_DIR);
+    return ext2_vfs_create_node(node, name, ext_mode, EXT2_FT_DIR);
 }
 
-static void ext2_vfs_touch(fs_node_t *node, const char *name, uint32_t mode) {
+static int ext2_vfs_touch(fs_node_t *node, const char *name, uint32_t mode) {
     (void)mode; // Suppress unused parameter warning cleanly
     uint32_t ext_mode = EXT2_S_IFREG | 0644;
-    ext2_vfs_create_node(node, name, ext_mode, EXT2_FT_REG_FILE);
+    return ext2_vfs_create_node(node, name, ext_mode, EXT2_FT_REG_FILE);
 }
 
 static uint32_t ext2_vfs_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer)

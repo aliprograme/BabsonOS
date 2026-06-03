@@ -75,15 +75,17 @@ int ext2_write_block(ext2_fs_t *fs, uint32_t block, const void *buffer) {
         return -1;
     }
 
+    // 1. Update the cache if the block is already present
     for (uint32_t i = 0; i < fs->cache_size; i++) {
         if (fs->block_cache[i].valid && fs->block_cache[i].block_num == block) {
             memcpy(fs->block_cache[i].data, buffer, fs->block_size);
-            fs->block_cache[i].dirty = true;
+            fs->block_cache[i].dirty = false; // Mark as clean since we'll write it now
             fs->block_cache[i].last_access = ++cache_clock;
-            return 0;
+            break;
         }
     }
 
+    // 2. Immediate write to physical media (Write-through)
     uint32_t lba = ext2_block_to_lba(fs, block);
     uint32_t sectors = fs->sectors_per_block;
 
@@ -224,7 +226,13 @@ int ext2_alloc_inode(ext2_fs_t *fs, uint32_t parent_ino, uint32_t mode, uint32_t
 
                 // Write modified group descriptor configurations back to disk
                 uint32_t gd_block = (fs->block_size == 1024) ? 2 : 1;
-                ext2_write_block(fs, gd_block, fs->group_desc_table);
+                uint8_t *gd_buf = kmalloc(fs->block_size);
+                if (gd_buf) {
+                    memset(gd_buf, 0, fs->block_size);
+                    memcpy(gd_buf, fs->group_desc_table, fs->group_count * sizeof(ext2_group_desc_t));
+                    ext2_write_block(fs, gd_block, gd_buf);
+                    kfree(gd_buf);
+                }
 
                 kfree(bitmap_buf);
                 *out_ino = allocated_ino;
@@ -260,7 +268,13 @@ int ext2_alloc_block(ext2_fs_t *fs, uint32_t *out_block) {
 
                 fs->group_desc_table[g].free_blocks_count--;
                 uint32_t gd_block = (fs->block_size == 1024) ? 2 : 1;
-                ext2_write_block(fs, gd_block, fs->group_desc_table);
+                uint8_t *gd_buf = kmalloc(fs->block_size);
+                if (gd_buf) {
+                    memset(gd_buf, 0, fs->block_size);
+                    memcpy(gd_buf, fs->group_desc_table, fs->group_count * sizeof(ext2_group_desc_t));
+                    ext2_write_block(fs, gd_block, gd_buf);
+                    kfree(gd_buf);
+                }
 
                 kfree(bitmap_buf);
                 *out_block = allocated_block;
@@ -406,28 +420,55 @@ int ext2_write_inode_data(ext2_fs_t *fs, ext2_inode_t *inode, uint32_t ino, uint
         uint32_t phys_block = ext2_resolve_block(fs, inode, block_idx);
         
         if (!phys_block) {
-            // Right now, let's handle direct blocks (0 to 11). 
-            // If you write huge files (> 12KB), you'll want to extend this to indirect blocks.
+            uint32_t entries_per_block = fs->block_size / sizeof(uint32_t);
+
             if (block_idx < 12) {
                 if (ext2_alloc_block(fs, &phys_block) < 0) {
-                    printf("EXT2: Failed to allocate data block during write.\n");
+                    printf("EXT2: Failed to allocate direct data block during write.\n");
                     break;
                 }
-                
                 inode->block[block_idx] = phys_block;
-                // In EXT2, i_blocks counts 512-byte sectors allocated to the inode
-                inode->blocks += block_size / 512; 
-                
-                // Initialize the freshly allocated block with zeroes
-                uint8_t *zero_buf = kmalloc(block_size);
-                if (zero_buf) {
-                    memset(zero_buf, 0, block_size);
-                    ext2_write_block(fs, phys_block, zero_buf);
-                    kfree(zero_buf);
+                inode->blocks += fs->block_size / 512; 
+            } else if (block_idx < 12 + entries_per_block) {
+                // Single indirect block allocation
+                uint32_t indirect_block = inode->block[12];
+                if (!indirect_block) {
+                    if (ext2_alloc_block(fs, &indirect_block) < 0) {
+                        printf("EXT2: Failed to allocate indirect block.\n");
+                        break;
+                    }
+                    inode->block[12] = indirect_block;
+                    inode->blocks += fs->block_size / 512;
+                    
+                    uint8_t *zbuf = kmalloc(fs->block_size);
+                    memset(zbuf, 0, fs->block_size);
+                    ext2_write_block(fs, indirect_block, zbuf);
+                    kfree(zbuf);
                 }
+
+                if (ext2_alloc_block(fs, &phys_block) < 0) {
+                    printf("EXT2: Failed to allocate data block in indirect table.\n");
+                    break;
+                }
+
+                uint32_t *indirect_buf = kmalloc(fs->block_size);
+                ext2_read_block(fs, indirect_block, indirect_buf);
+                indirect_buf[block_idx - 12] = phys_block;
+                ext2_write_block(fs, indirect_block, indirect_buf);
+                kfree(indirect_buf);
+                
+                inode->blocks += fs->block_size / 512;
             } else {
-                printf("EXT2: Large file writes (>12KB) requiring indirect blocks not yet supported.\n");
+                printf("EXT2: Double/Triple indirect blocks not yet supported.\n");
                 break;
+            }
+
+            // Initialize the freshly allocated block with zeroes
+            uint8_t *zero_buf = kmalloc(fs->block_size);
+            if (zero_buf) {
+                memset(zero_buf, 0, fs->block_size);
+                ext2_write_block(fs, phys_block, zero_buf);
+                kfree(zero_buf);
             }
         }
 
@@ -472,7 +513,7 @@ int ext2_add_dirent(ext2_fs_t *fs, ext2_inode_t *parent_inode, uint32_t parent_i
     if (!block_buf) return -1;
 
     uint32_t name_len = strlen(name);
-    uint32_t needed_len = 8 + name_len + (4 - (name_len & 3)); // 4-byte string boundaries alignment
+    uint32_t needed_len = 8 + ((name_len + 3) & ~3);
 
     // Iterate through current directory data blocks
     for (uint32_t block_idx = 0; block_idx < 12; block_idx++) {
@@ -502,10 +543,12 @@ int ext2_add_dirent(ext2_fs_t *fs, ext2_inode_t *parent_inode, uint32_t parent_i
             uint32_t p_table_block = ext2_ino_to_block(fs, parent_ino);
             uint32_t p_table_offset = ext2_ino_to_offset(fs, parent_ino);
             uint8_t *p_buf = kmalloc(block_size);
-            ext2_read_block(fs, p_table_block, p_buf);
-            memcpy(p_buf + p_table_offset, parent_inode, sizeof(ext2_inode_t));
-            ext2_write_block(fs, p_table_block, p_buf);
-            kfree(p_buf);
+            if (p_buf) {
+                ext2_read_block(fs, p_table_block, p_buf);
+                memcpy(p_buf + p_table_offset, parent_inode, sizeof(ext2_inode_t));
+                ext2_write_block(fs, p_table_block, p_buf);
+                kfree(p_buf);
+            }
 
             kfree(block_buf);
             return 0;
@@ -516,7 +559,9 @@ int ext2_add_dirent(ext2_fs_t *fs, ext2_inode_t *parent_inode, uint32_t parent_i
 
         while (offset < block_size) {
             ext2_dir_entry_t *entry = (ext2_dir_entry_t *)(block_buf + offset);
-            uint32_t real_entry_space = 8 + entry->name_len + (4 - (entry->name_len & 3));
+            if (entry->rec_len == 0) break; // Safety against corrupted directory structure
+
+            uint32_t real_entry_space = 8 + ((entry->name_len + 3) & ~3);
 
             // Check if this row can be split to host our new entry assignment
             if (entry->rec_len - real_entry_space >= needed_len) {

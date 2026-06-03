@@ -19,7 +19,7 @@ typedef struct {
 } vfs_file_t;
 
 // Forward declaration to fix compiler ordering
-static void root_touch(fs_node_t *node, const char *name, uint32_t mode);
+static int root_touch(fs_node_t *node, const char *name, uint32_t mode);
 /* ---------------- DIRECTORY WRAPPERS ---------------- */
 
 static struct dirent *root_readdir(fs_node_t *node, uint32_t index)
@@ -107,26 +107,26 @@ static uint32_t root_write(fs_node_t *node, uint32_t offset, uint32_t size, uint
 }
 /* ---------------- FS MODIFICATION INTERFACES ---------------- */
 
-static void root_mkdir(fs_node_t *node, const char *name, uint32_t mode)
+static int root_mkdir(fs_node_t *node, const char *name, uint32_t mode)
 {
     (void)mode;
     vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
-    if (!parent_dir) return;
+    if (!parent_dir) return -1;
 
     if (parent_dir->child_count >= 16)
     {
         printf("[VFS]: Cannot create directory. Maximum folder child capacity reached.\n");
-        return;
+        return -1;
     }
 
     fs_node_t *new_node = (fs_node_t *)kmalloc(sizeof(fs_node_t));
-    if (!new_node) return;
+    if (!new_node) return -1;
     memset(new_node, 0, sizeof(fs_node_t));
 
     vfs_directory_t *new_dir_data = (vfs_directory_t *)kmalloc(sizeof(vfs_directory_t));
     if (!new_dir_data) {
         kfree(new_node);
-        return;
+        return -1;
     }
     memset(new_dir_data, 0, sizeof(vfs_directory_t));
 
@@ -139,30 +139,31 @@ static void root_mkdir(fs_node_t *node, const char *name, uint32_t mode)
     new_node->ptr     = (void *)new_dir_data; 
 
     parent_dir->children[parent_dir->child_count++] = new_node;
+    return 0;
 }
 
-static void root_touch(fs_node_t *node, const char *name, uint32_t mode)
+static int root_touch(fs_node_t *node, const char *name, uint32_t mode)
 {
     (void)mode;
     vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
-    if (!parent_dir) return;
+    if (!parent_dir) return -1;
 
     if (parent_dir->child_count >= 16)
     {
         printf("[VFS]: Cannot create file. Maximum folder child capacity reached.\n");
-        return;
+        return -1;
     }
 
     // 1. Allocate a standard node for the new file descriptor boundary
     fs_node_t *new_file_node = (fs_node_t *)kmalloc(sizeof(fs_node_t));
-    if (!new_file_node) return;
+    if (!new_file_node) return -1;
     memset(new_file_node, 0, sizeof(fs_node_t));
 
     // 2. Allocate the internal dynamic file storage block
     vfs_file_t *new_file_data = (vfs_file_t *)kmalloc(sizeof(vfs_file_t));
     if (!new_file_data) {
         kfree(new_file_node);
-        return;
+        return -1;
     }
     memset(new_file_data, 0, sizeof(vfs_file_t));
 
@@ -178,6 +179,7 @@ static void root_touch(fs_node_t *node, const char *name, uint32_t mode)
 
     // 4. Register within the parent directory structure slots
     parent_dir->children[parent_dir->child_count++] = new_file_node;
+    return 0;
 }
 
 int vfs_mkdir(const char *path)
@@ -227,8 +229,7 @@ int vfs_mkdir(const char *path)
 
     if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->mkdir != 0)
     {
-        parent_node->mkdir(parent_node, child_name, 0777);
-        return 0;
+        return parent_node->mkdir(parent_node, child_name, 0777);
     }
     else
     {
@@ -283,8 +284,7 @@ int vfs_touch(const char *path){
 
     if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->touch != 0)
     {
-        parent_node->touch(parent_node, file_name, 0777);
-        return 0;
+        return parent_node->touch(parent_node, file_name, 0777);
     }
     else
     {

@@ -27,8 +27,8 @@ typedef uint32_t (*read_type_t)(struct fs_node*, uint32_t, uint32_t, uint8_t*);
 // Returns: number of bytes actually written
 typedef uint32_t (*write_type_t)(struct fs_node*, uint32_t, uint32_t, uint8_t*);
 
-typedef void (*mkdir_type_t)(struct fs_node*,const char *name, uint32_t);
-typedef void (*touch_type_t)(struct fs_node*,const char *name, uint32_t);
+typedef int (*mkdir_type_t)(struct fs_node*,const char *name, uint32_t);
+typedef int (*touch_type_t)(struct fs_node*,const char *name, uint32_t);
 
 // open_type_t: Called when a file is opened; allows driver to prepare resources (cache, locks)
 typedef void (*open_type_t)(struct fs_node*);
