@@ -24,8 +24,8 @@ void arp_handle_packet(void *payload, uint16_t length)
     if (ntohs(arp->operation) == ARP_OP_REPLY)
     {
         uint8_t *ip = (uint8_t *)&arp->sender_ip;
-        printf("[ARP RX]: reply from %u.%u.%u.%u (0x%x)\n",
-               ip[0], ip[1], ip[2], ip[3], arp->sender_ip);
+        // printf("[ARP RX]: reply from %u.%u.%u.%u (0x%x)\n",
+        //        ip[0], ip[1], ip[2], ip[3], arp->sender_ip);
         return;
     }
 
@@ -100,7 +100,7 @@ void arp_send_request(uint32_t target_ip)
     uint32_t local_ip = KERNEL_STATIC_IP;
     uint8_t *sip = (uint8_t *)&local_ip;
 
-    printf("[ARP TX]: who-has %u.%u.%u.%u tell %u.%u.%u.%u\n",
-           tip[0], tip[1], tip[2], tip[3],
-           sip[0], sip[1], sip[2], sip[3]);
+            // printf("[ARP TX]: who-has %u.%u.%u.%u tell %u.%u.%u.%u\n",
+            //        tip[0], tip[1], tip[2], tip[3],
+            //        sip[0], sip[1], sip[2], sip[3]);
 }

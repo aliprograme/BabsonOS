@@ -20,8 +20,8 @@ void ip_handle_packet(void *payload, uint16_t length)
 
     struct ip_header *ip = (struct ip_header *)payload;
 
-    printf("[IP RX]: src=0x%x dst=0x%x proto=%u len=%u\n",
-           ip->src_ip, ip->dest_ip, ip->protocol, ntohs(ip->total_length));
+    // printf("[IP RX]: src=0x%x dst=0x%x proto=%u len=%u\n",
+    //        ip->src_ip, ip->dest_ip, ip->protocol, ntohs(ip->total_length));
 
     if (ip->dest_ip != KERNEL_STATIC_IP) {
         printf("[IP RX]: dropped (not for us: 0x%x != 0x%x)\n", ip->dest_ip, KERNEL_STATIC_IP);
@@ -57,7 +57,7 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
     uint8_t *dst_mac = NULL;
     static uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-    printf("[IP TX]: dst=0x%x next_hop=0x%x protocol=%u\n", dst_ip, next_hop, protocol);
+    // printf("[IP TX]: dst=0x%x next_hop=0x%x protocol=%u\n", dst_ip, next_hop, protocol);
 
     if (dst_ip == 0xFFFFFFFF) {
         dst_mac = broadcast_mac;
@@ -67,7 +67,7 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
 
     if (dst_mac == (uint8_t *)-1)
     {
-        printf("[IP TX]: ARP pending for 0x%x, waiting...\n", next_hop);
+        // printf("[IP TX]: ARP pending for 0x%x, waiting...\n", next_hop);
         return -2;
     }
 
@@ -113,11 +113,11 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
         return status;
     }
 
-    printf("[IP TX]: ARP miss. Resolving %u.%u.%u.%u\n",
-           ((uint8_t *)&next_hop)[0],
-           ((uint8_t *)&next_hop)[1],
-           ((uint8_t *)&next_hop)[2],
-           ((uint8_t *)&next_hop)[3]);
+    // printf("[IP TX]: ARP miss. Resolving %u.%u.%u.%u\n",
+    //        ((uint8_t *)&next_hop)[0],
+    //        ((uint8_t *)&next_hop)[1],
+    //        ((uint8_t *)&next_hop)[2],
+    //        ((uint8_t *)&next_hop)[3]);
 
     arp_cache_set_pending(next_hop);
     arp_send_request(next_hop);

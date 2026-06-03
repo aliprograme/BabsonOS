@@ -88,8 +88,8 @@ void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len,
     for (uint16_t i = 0; i < payload_len; i++)
         ping_queue[slot].payload[i] = icmp_payload[i];
 
-    printf("[PING]: Reply queued from 0x%x id=%d seq=%d payload=%d bytes\n",
-           ip_hdr->src_ip, ping_queue[slot].id, ping_queue[slot].sequence, payload_len);
+    // printf("[PING]: Reply queued from 0x%x id=%d seq=%d payload=%d bytes\n",
+    //        ip_hdr->src_ip, ping_queue[slot].id, ping_queue[slot].sequence, payload_len);
 }
 
 /* Send ICMP Echo Request */
@@ -120,8 +120,8 @@ int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,
     /* Compute checksum over ICMP header + payload */
     icmp->checksum = internet_checksum(icmp, icmp_total);
 
-    printf("[PING TX]: dst=0x%x id=%d seq=%d len=%d\n", 
-           dst_ip, id, sequence, icmp_total);
+    // printf("[PING TX]: dst=0x%x id=%d seq=%d len=%d\n", 
+    //        dst_ip, id, sequence, icmp_total);
 
     int ret = -1;
     int retries = 3;

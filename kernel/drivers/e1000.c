@@ -89,8 +89,8 @@ static void e1000_handle_interrupt(struct InterruptRegisters *regs)
     if (icr & E1000_IMS_LSC)
         printf("[E1000]: Link status change\n");
 
-    if (icr & E1000_IMS_TXDW)
-        printf("[E1000]: TX completion interrupt\n");
+    // if (icr & E1000_IMS_TXDW)
+    //     printf("[E1000]: TX completion interrupt\n");
 
     if (icr & E1000_IMS_RXT0)
     {

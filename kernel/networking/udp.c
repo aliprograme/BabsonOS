@@ -34,11 +34,11 @@ void arp_cache_update(uint32_t ip, const uint8_t *mac)
             arp_cache[i].timestamp = 0;
             for (int j = 0; j < 6; j++)
                 arp_cache[i].mac[j] = mac[j];
-            printf("[ARP CACHE]: learned  ip=%u.%u.%u.%u (0x%x)  mac=%x:%x:%x:%x:%x:%x\n",
-                   ((uint8_t *)&ip)[0], ((uint8_t *)&ip)[1],
-                   ((uint8_t *)&ip)[2], ((uint8_t *)&ip)[3],
-                   ip,
-                   mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+            // printf("[ARP CACHE]: learned  ip=%u.%u.%u.%u (0x%x)  mac=%x:%x:%x:%x:%x:%x\n",
+            //        ((uint8_t *)&ip)[0], ((uint8_t *)&ip)[1],
+            //        ((uint8_t *)&ip)[2], ((uint8_t *)&ip)[3],
+            //        ip,
+            //        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
             return;
         }
     }
@@ -260,8 +260,8 @@ void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
     uint16_t  data_len = udp_total - (uint16_t)sizeof(struct udp_header);
     uint8_t  *data     = (uint8_t *)payload + sizeof(struct udp_header);
 
-    printf("[UDP RX]: src=%u  dst=%u  data_len=%u\n",
-           src_port, dst_port, data_len);
+    // printf("[UDP RX]: src=%u  dst=%u  data_len=%u\n",
+    //        src_port, dst_port, data_len);
 
     if (data_len > 0)
         udp_hex_dump(data, data_len);
@@ -335,6 +335,6 @@ void udp_echo_service(
     uint32_t  src_ip
 )
 {
-    printf("[UDP ECHO]: reflecting %u bytes back to port %u\n", len, src_port);
+    // printf("[UDP ECHO]: reflecting %u bytes back to port %u\n", len, src_port);
     udp_send(src_ip, 1234, src_port, data, len);
 }

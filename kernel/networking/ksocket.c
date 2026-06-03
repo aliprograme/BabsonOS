@@ -57,7 +57,7 @@ static void ksock_tcp_on_data(int tcp_sock_id,
 {
     int ksock_id = ksocket_find_by_tcp(tcp_sock_id);
     if (ksock_id < 0) {
-        printf("[KSOCK]: on_data: no ksocket for tcp_sock %d\n", tcp_sock_id);
+        // printf("[KSOCK]: on_data: no ksocket for tcp_sock %d\n", tcp_sock_id);
         return;
     }
     ksocket_push_data(ksock_id, data, len);
@@ -145,8 +145,8 @@ int ksocket_create(int domain, int type, int protocol)
             ksockets[i].type        = type;
             ksockets[i].tcp_sock_id = -1;
             ksockets[i].waiting_pid = -1;
-            printf("[KSOCK]: created slot %d type=%s\n",
-                   i, type == SOCK_STREAM ? "TCP" : "UDP");
+            // printf("[KSOCK]: created slot %d type=%s\n",
+            //        i, type == SOCK_STREAM ? "TCP" : "UDP");
             return i;
         }
     }
@@ -168,7 +168,7 @@ int ksocket_bind(int ksock_id, uint16_t local_port)
     s->local_port = local_port;
     s->state      = KSOCK_BOUND;
 
-    printf("[KSOCK]: slot %d bound to port %u\n", ksock_id, local_port);
+    // printf("[KSOCK]: slot %d bound to port %u\n", ksock_id, local_port);
     return 0;
 }
 
@@ -184,11 +184,11 @@ int ksocket_listen(int ksock_id)
     ksocket_t *s = &ksockets[ksock_id];
 
     if (s->type != SOCK_STREAM) {
-        printf("[KSOCK]: listen on non-TCP socket\n");
+        // printf("[KSOCK]: listen on non-TCP socket\n");
         return -1;
     }
     if (s->local_port == 0) {
-        printf("[KSOCK]: listen: no port bound\n");
+        // printf("[KSOCK]: listen: no port bound\n");
         return -1;
     }
 
@@ -203,8 +203,8 @@ int ksocket_listen(int ksock_id)
 
     s->tcp_sock_id = tcp_id;
     s->state       = KSOCK_LISTENING;
-    printf("[KSOCK]: slot %d listening on port %u (tcp_id=%d)\n",
-           ksock_id, s->local_port, tcp_id);
+    // printf("[KSOCK]: slot %d listening on port %u (tcp_id=%d)\n",
+    //        ksock_id, s->local_port, tcp_id);
     return 0;
 }
 
@@ -264,8 +264,8 @@ int ksocket_connect(int ksock_id, uint32_t dst_ip, uint16_t dst_port)
         tcp_state_t st = tcp_get_state(tcp_id);
         if (st == TCP_ESTABLISHED) {
             s->state = KSOCK_CONNECTED;
-            printf("[KSOCK]: slot %d connected to 0x%x:%u\n",
-                   ksock_id, dst_ip, dst_port);
+            // printf("[KSOCK]: slot %d connected to 0x%x:%u\n",
+            //        ksock_id, dst_ip, dst_port);
             return 0;
         }
         if (st == TCP_CLOSED) {
@@ -390,8 +390,8 @@ void ksocket_push_data(int ksock_id, const uint8_t *data, uint16_t len)
 
     for (uint16_t i = 0; i < len; i++) {
         if (s->rx_len >= KSOCK_RXBUF_SIZE) {
-            printf("[KSOCK]: slot %d RX buffer full — dropping %u bytes\n",
-                   ksock_id, len - i);
+            // printf("[KSOCK]: slot %d RX buffer full — dropping %u bytes\n",
+            //        ksock_id, len - i);
             break;
         }
         s->rxbuf[s->rx_tail] = data[i];
@@ -415,7 +415,7 @@ void ksocket_notify_close(int ksock_id)
         return;
 
     ksockets[ksock_id].state = KSOCK_CLOSING;
-    printf("[KSOCK]: slot %d connection closed by remote\n", ksock_id);
+    // printf("[KSOCK]: slot %d connection closed by remote\n", ksock_id);
 }
 
 // =============================================================================

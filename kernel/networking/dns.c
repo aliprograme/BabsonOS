@@ -201,7 +201,7 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
     uint16_t flags = ntohs(hdr->flags);
     uint16_t id = ntohs(hdr->id);
 
-    printf("[DNS]: parsing response id=0x%x flags=0x%x\n", id, flags);
+    // printf("[DNS]: parsing response id=0x%x flags=0x%x\n", id, flags);
 
     // Must be a response (QR=1)
     if (!(flags & DNS_FLAG_QR)) {
@@ -219,7 +219,7 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
     uint16_t ancount = ntohs(hdr->ancount);
     uint16_t qdcount = ntohs(hdr->qdcount);
 
-    printf("[DNS]: qdcount=%u ancount=%u\n", qdcount, ancount);
+    // printf("[DNS]: qdcount=%u ancount=%u\n", qdcount, ancount);
 
     if (ancount == 0) {
         printf("[DNS]: no answers in response\n");
@@ -263,7 +263,7 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
         uint16_t rdlength = ntohs(rr->rdlength);
         pos += sizeof(struct dns_rr_fixed);
 
-        printf("[DNS]: answer %d: type=%u len=%u\n", a, rtype, rdlength);
+        // printf("[DNS]: answer %d: type=%u len=%u\n", a, rtype, rdlength);
 
         if (rtype == DNS_TYPE_A && rdlength == 4) {
             if (pos + 4 > len) {
@@ -278,8 +278,8 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
                  ((uint32_t)raw[2] << 16) |
                  ((uint32_t)raw[3] << 24);
 
-            printf("[DNS]: resolved %s → %d.%d.%d.%d\n",
-                   name, raw[0], raw[1], raw[2], raw[3]);
+            // printf("[DNS]: resolved %s → %d.%d.%d.%d\n",
+            //        name, raw[0], raw[1], raw[2], raw[3]);
             return ip;
         }
 
@@ -302,17 +302,17 @@ void dns_udp_handler(uint8_t  *data,
     struct dns_header *hdr = (struct dns_header *)data;
     uint16_t id = ntohs(hdr->id);
 
-    printf("[DNS]: received UDP packet len=%u from 0x%x id=0x%x (expected=0x%x)\n", 
-           len, src_ip, id, dns_expected_id);
+    // printf("[DNS]: received UDP packet len=%u from 0x%x id=0x%x (expected=0x%x)\n", 
+    //        len, src_ip, id, dns_expected_id);
 
     if (id != dns_expected_id) {
         printf("[DNS]: ignoring response with mismatched txid (got 0x%x, expected 0x%x)\n", id, dns_expected_id);
         return;
     }
 
-    printf("[DNS]: received response (%u bytes) from %d.%d.%d.%d\n", 
-           len, ((uint8_t*)&src_ip)[0], ((uint8_t*)&src_ip)[1], 
-           ((uint8_t*)&src_ip)[2], ((uint8_t*)&src_ip)[3]);
+    // printf("[DNS]: received response (%u bytes) from %d.%d.%d.%d\n", 
+    //        len, ((uint8_t*)&src_ip)[0], ((uint8_t*)&src_ip)[1], 
+    //        ((uint8_t*)&src_ip)[2], ((uint8_t*)&src_ip)[3]);
     
     dns_hex_dump(data, len);
 
@@ -353,8 +353,8 @@ uint32_t dns_resolve(const char *hostname)
         if (dns_cache[i].ip != 0 &&
             strcmp(dns_cache[i].hostname, hostname) == 0)
         {
-            printf("[DNS]: cache hit for %s → 0x%x\n",
-                   hostname, dns_cache[i].ip);
+            // printf("[DNS]: cache hit for %s → 0x%x\n",
+            //        hostname, dns_cache[i].ip);
             return dns_cache[i].ip;
         }
     }
@@ -443,7 +443,7 @@ uint32_t dns_resolve(const char *hostname)
     strcpy(dns_cache[slot].hostname, hostname);
     dns_cache[slot].ip = dns_result;
 
-    printf("[DNS]: cached %s → 0x%x\n", hostname, dns_result);
+    // printf("[DNS]: cached %s → 0x%x\n", hostname, dns_result);
     return dns_result;
 }
 

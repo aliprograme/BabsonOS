@@ -18,9 +18,13 @@
 #define MAKE_IP(a,b,c,d) \
     ((uint32_t)(((uint32_t)(d)<<24)|((uint32_t)(c)<<16)|((uint32_t)(b)<<8)|(uint32_t)(a)))
 
-#define KERNEL_STATIC_IP       MAKE_IP(192, 168, 1, 50)   // 0xC0A80132
-#define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)  // 0xFFFFFF00
-#define KERNEL_DEFAULT_GATEWAY MAKE_IP(192, 168, 1, 1)    // 0xC0A80101
+// #define KERNEL_STATIC_IP       MAKE_IP(192, 168, 1, 50)   // 0xC0A80132
+// #define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)  // 0xFFFFFF00
+// #define KERNEL_DEFAULT_GATEWAY MAKE_IP(192, 168, 1, 1)    // 0xC0A80101
+
+#define KERNEL_STATIC_IP       MAKE_IP(10, 0, 2, 50)
+#define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)
+#define KERNEL_DEFAULT_GATEWAY MAKE_IP(10, 0, 2, 1)
 
 #define htons(v) ((uint16_t)((((v)&0xFF00U)>>8)|(((v)&0x00FFU)<<8)))
 #define ntohs(v) htons(v)

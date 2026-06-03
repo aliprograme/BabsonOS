@@ -298,5 +298,20 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- BROWSER ----------------
+echo "[USER] Building BROWSER..."
+$USER_CC $CFLAGS -c user/programs/browser.c -o user/build/browser.o
+
+echo "[USER] Linking BROWSER..."
+$USER_LD -T user/linker.ld \
+    -o initrd/browser \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/browser.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."

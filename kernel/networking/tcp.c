@@ -124,14 +124,14 @@ static void tcp_transmit(struct tcp_socket *sock, uint8_t flags, uint32_t seq, u
     ip_send_packet(sock->remote_ip, PROTO_TCP, tcp_buf, tcp_total);
     kfree(tcp_buf);
 
-    printf("[TCP TX]: %s seq=%u ack=%u data=%u  %u->%u  dst_ip=0x%x\n",
-           (flags & TCP_FLAG_SYN) ? (flags & TCP_FLAG_ACK) ? "SYN-ACK" : "SYN" : (flags & TCP_FLAG_FIN) ? (flags & TCP_FLAG_ACK) ? "FIN-ACK" : "FIN"
-                                                                             : (flags & TCP_FLAG_RST)   ? "RST"
-                                                                             : (flags & TCP_FLAG_ACK)   ? (data_len > 0) ? "DATA+ACK" : "ACK"
-                                                                                                        : "???",
-           seq, ack, data_len,
-           sock->local_port, sock->remote_port,
-           sock->remote_ip);
+    // printf("[TCP TX]: %s seq=%u ack=%u data=%u  %u->%u  dst_ip=0x%x\n",
+    //        (flags & TCP_FLAG_SYN) ? (flags & TCP_FLAG_ACK) ? "SYN-ACK" : "SYN" : (flags & TCP_FLAG_FIN) ? (flags & TCP_FLAG_ACK) ? "FIN-ACK" : "FIN"
+    //                                                                          : (flags & TCP_FLAG_RST)   ? "RST"
+    //                                                                          : (flags & TCP_FLAG_ACK)   ? (data_len > 0) ? "DATA+ACK" : "ACK"
+    //                                                                                                     : "???",
+    //        seq, ack, data_len,
+    //        sock->local_port, sock->remote_port,
+    //        sock->remote_ip);
 }
 
 // =============================================================================
@@ -229,8 +229,8 @@ int tcp_listen(uint16_t local_port, tcp_on_data_t on_data, tcp_on_close_t on_clo
     s->local_port = local_port;
     s->on_data = on_data;
     s->on_close = on_close;
-    printf("[TCP]: listening on port %u (slot %d)\n",
-           local_port, tcp_socket_id(s));
+    // printf("[TCP]: listening on port %u (slot %d)\n",
+    //        local_port, tcp_socket_id(s));
     return tcp_socket_id(s);
 }
 
@@ -247,8 +247,8 @@ int tcp_send(int sock_id, const void *data, uint16_t len)
 
     if (s->state != TCP_ESTABLISHED)
     {
-        printf("[TCP]: tcp_send on non-ESTABLISHED socket %d (%s)\n",
-               sock_id, tcp_state_name(s->state));
+        // printf("[TCP]: tcp_send on non-ESTABLISHED socket %d (%s)\n",
+        //        sock_id, tcp_state_name(s->state));
         return -1;
     }
 
@@ -314,7 +314,7 @@ void tcp_close(int sock_id)
 
         s->state = (s->state == TCP_ESTABLISHED) ? TCP_FIN_WAIT_1 : TCP_LAST_ACK;
 
-        printf("[TCP]: socket %d -> %s\n", sock_id, tcp_state_name(s->state));
+        // printf("[TCP]: socket %d -> %s\n", sock_id, tcp_state_name(s->state));
 
         s->retransmit_timer = TCP_RETRANSMIT_TICKS;
         s->retransmit_count = 0;
@@ -362,8 +362,8 @@ int tcp_connect(uint32_t dst_ip,
     s->retransmit_timer = TCP_RETRANSMIT_TICKS;
     s->retransmit_count = 0;
 
-    printf("[TCP]: tcp_connect: SYN sent to 0x%x:%u (slot %d)\n",
-           dst_ip, dst_port, tcp_socket_id(s));
+    // printf("[TCP]: tcp_connect: SYN sent to 0x%x:%u (slot %d)\n",
+    //        dst_ip, dst_port, tcp_socket_id(s));
 
     return tcp_socket_id(s);
 }
@@ -443,8 +443,8 @@ static void tcp_process(struct tcp_socket *s,
         conn->retransmit_timer = TCP_RETRANSMIT_TICKS;
         conn->retransmit_count = 0;
 
-        printf("[TCP]: SYN from port %u -> slot %d SYN_RCVD  remote_ip=0x%x\n",
-               conn->remote_port, tcp_socket_id(conn), conn->remote_ip);
+        // printf("[TCP]: SYN from port %u -> slot %d SYN_RCVD  remote_ip=0x%x\n",
+        //        conn->remote_port, tcp_socket_id(conn), conn->remote_ip);
         return;
     }
 
@@ -453,7 +453,7 @@ static void tcp_process(struct tcp_socket *s,
     // ------------------------------------------------------------------
     if (flags & TCP_FLAG_RST)
     {
-        printf("[TCP]: RST on socket %d — closing\n", sock_id);
+        // printf("[TCP]: RST on socket %d — closing\n", sock_id);
         if (s->on_close)
             s->on_close(sock_id);
         memset(s, 0, sizeof(*s));
@@ -472,8 +472,8 @@ static void tcp_process(struct tcp_socket *s,
 
         if (seg_ack != s->snd_nxt)
         {
-            printf("[TCP]: SYN_SENT bad ack=%u expected=%u\n",
-                   seg_ack, s->snd_nxt);
+            // printf("[TCP]: SYN_SENT bad ack=%u expected=%u\n",
+            //        seg_ack, s->snd_nxt);
             return;
         }
 
@@ -487,7 +487,7 @@ static void tcp_process(struct tcp_socket *s,
         tcp_transmit(s, TCP_FLAG_ACK,
                      s->snd_nxt, s->rcv_nxt, 0, 0, 0);
 
-        printf("[TCP]: socket %d ESTABLISHED (active open)\n", sock_id);
+        // printf("[TCP]: socket %d ESTABLISHED (active open)\n", sock_id);
         return;
     }
 
@@ -501,8 +501,8 @@ static void tcp_process(struct tcp_socket *s,
 
         if (seg_ack != s->snd_nxt)
         {
-            printf("[TCP]: SYN_RCVD bad ack=%u expected=%u\n",
-                   seg_ack, s->snd_nxt);
+            // printf("[TCP]: SYN_RCVD bad ack=%u expected=%u\n",
+            //        seg_ack, s->snd_nxt);
             return;
         }
 
@@ -511,8 +511,8 @@ static void tcp_process(struct tcp_socket *s,
         s->state = TCP_ESTABLISHED;
         s->retransmit_timer = 0;
 
-        printf("[TCP]: socket %d ESTABLISHED  port %u  remote_ip=0x%x\n",
-               sock_id, s->local_port, s->remote_ip);
+        // printf("[TCP]: socket %d ESTABLISHED  port %u  remote_ip=0x%x\n",
+        //        sock_id, s->local_port, s->remote_ip);
         // Fall through — data may be piggybacked on the ACK.
     }
 
@@ -587,7 +587,7 @@ static void tcp_process(struct tcp_socket *s,
             tcp_transmit(s, TCP_FLAG_ACK,
                          s->snd_nxt, s->rcv_nxt, 0, 0, 0);
             s->state = TCP_CLOSE_WAIT;
-            printf("[TCP]: socket %d -> CLOSE_WAIT\n", sock_id);
+            // printf("[TCP]: socket %d -> CLOSE_WAIT\n", sock_id);
             if (s->on_close)
                 s->on_close(sock_id);
         }
@@ -605,7 +605,7 @@ static void tcp_process(struct tcp_socket *s,
             s->snd_una = seg_ack;
             s->retransmit_timer = 0;
             s->state = TCP_FIN_WAIT_2;
-            printf("[TCP]: socket %d -> FIN_WAIT_2\n", sock_id);
+            // printf("[TCP]: socket %d -> FIN_WAIT_2\n", sock_id);
         }
         if (flags & TCP_FLAG_FIN)
         {
@@ -613,7 +613,7 @@ static void tcp_process(struct tcp_socket *s,
             tcp_transmit(s, TCP_FLAG_ACK, s->snd_nxt, s->rcv_nxt, 0, 0, 0);
             s->state = TCP_TIME_WAIT;
             s->timewait_timer = TCP_TIMEWAIT_TICKS;
-            printf("[TCP]: socket %d -> TIME_WAIT (simultaneous close)\n", sock_id);
+            // printf("[TCP]: socket %d -> TIME_WAIT (simultaneous close)\n", sock_id);
         }
         return;
     }
@@ -629,7 +629,7 @@ static void tcp_process(struct tcp_socket *s,
             tcp_transmit(s, TCP_FLAG_ACK, s->snd_nxt, s->rcv_nxt, 0, 0, 0);
             s->state = TCP_TIME_WAIT;
             s->timewait_timer = TCP_TIMEWAIT_TICKS;
-            printf("[TCP]: socket %d -> TIME_WAIT\n", sock_id);
+            // printf("[TCP]: socket %d -> TIME_WAIT\n", sock_id);
         }
         return;
     }
@@ -641,7 +641,7 @@ static void tcp_process(struct tcp_socket *s,
     {
         if ((flags & TCP_FLAG_ACK) && seg_ack == s->snd_nxt)
         {
-            printf("[TCP]: socket %d CLOSED (LAST_ACK complete)\n", sock_id);
+            // printf("[TCP]: socket %d CLOSED (LAST_ACK complete)\n", sock_id);
             memset(s, 0, sizeof(*s));
             s->state = TCP_CLOSED;
         }
@@ -685,10 +685,10 @@ void tcp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
     // Learn MAC from every incoming packet so udp/tcp can reply immediately.
     arp_cache_update(ip_hdr->src_ip, eth->src_mac);
 
-    printf("[TCP RX]: src=%u dst=%u seq=%u ack=%u flags=0x%x data=%u\n",
-           src_port, dst_port,
-           ntohl(tcp->seq_num), ntohl(tcp->ack_num),
-           tcp->flags, data_len);
+    // printf("[TCP RX]: src=%u dst=%u seq=%u ack=%u flags=0x%x data=%u\n",
+    //        src_port, dst_port,
+    //        ntohl(tcp->seq_num), ntohl(tcp->ack_num),
+    //        tcp->flags, data_len);
 
     // Existing connection?
     struct tcp_socket *s =
@@ -711,7 +711,7 @@ void tcp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
     }
 
     // Nothing — RST
-    printf("[TCP]: no listener on port %u — RST\n", dst_port);
+    // printf("[TCP]: no listener on port %u — RST\n", dst_port);
     tcp_send_rst(ip_hdr->src_ip,
                  dst_port, src_port,
                  0, ntohl(tcp->seq_num) + 1);
@@ -734,7 +734,7 @@ void tcp_tick(void)
                 s->timewait_timer--;
                 if (s->timewait_timer == 0)
                 {
-                    printf("[TCP]: socket %d TIME_WAIT -> CLOSED\n", i);
+                    // printf("[TCP]: socket %d TIME_WAIT -> CLOSED\n", i);
                     memset(s, 0, sizeof(*s));
                     s->state = TCP_CLOSED;
                 }
@@ -750,7 +750,7 @@ void tcp_tick(void)
             {
                 if (s->retransmit_count >= TCP_MAX_RETRANSMITS)
                 {
-                    printf("[TCP]: socket %d max retransmits -> CLOSED\n", i);
+                    // printf("[TCP]: socket %d max retransmits -> CLOSED\n", i);
                     if (s->on_close)
                         s->on_close(i);
                     memset(s, 0, sizeof(*s));
@@ -759,8 +759,8 @@ void tcp_tick(void)
                 }
 
                 s->retransmit_count++;
-                printf("[TCP]: socket %d retransmit #%d (%s)\n",
-                       i, s->retransmit_count, tcp_state_name(s->state));
+                // printf("[TCP]: socket %d retransmit #%d (%s)\n",
+                //        i, s->retransmit_count, tcp_state_name(s->state));
 
                 if (s->state == TCP_SYN_SENT)
                 {
