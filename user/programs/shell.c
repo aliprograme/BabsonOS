@@ -192,6 +192,45 @@ static void run_pipeline(char *buffer)
     }
 }
 
+static void draw_welcome()
+{
+    sys_clear();
+    
+    // 1. Digital Grid Background (Faint green)
+    for (int i = 0; i < 800; i += 50)
+        sys_gfx_line(i, 0, i, 600, 0xFF002200);
+    for (int i = 0; i < 600; i += 50)
+        sys_gfx_line(0, i, 800, i, 0xFF002200);
+
+    // 2. Main Terminal Frame
+    sys_gfx_rect(50, 50, 700, 500, 0xFF00FF00, 0); // Outer green
+    sys_gfx_rect(55, 55, 690, 490, 0xFF005500, 0); // Inner darker green
+
+    // 3. Central "Access" Circle
+    sys_gfx_circle(400, 300, 120, 0xFF00AA00, 0);
+    sys_gfx_circle(400, 300, 125, 0xFF00FF00, 0);
+    
+    // 4. "Scanning" Line Animation
+    for (int i = 0; i < 40; i++) {
+        int y = 100 + (i * 10);
+        sys_gfx_line(60, y, 740, y, 0xFF00FF00);
+        for (volatile int delay = 0; delay < 2000000; delay++); // Minimal delay
+        sys_gfx_line(60, y, 740, y, 0xFF001100); // Leave a trail
+    }
+
+    // 5. Text Overlay
+    sys_print("\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n");
+    sys_print("                [ SYSTEM ACCESS GRANTED ]\n");
+    sys_print("                -------------------------\n");
+    sys_print("                WELCOME TO BABSON OS v2.1\n");
+    sys_print("                KERNEL: STABLE  MOD: GFX \n");
+    sys_print("\n                Press ENTER to Initialize...");
+    
+    char c;
+    sys_read(0, &c, 1);
+    sys_clear();
+}
+
 int main()
 {
     // Initialize standard file descriptors if they don't exist.
@@ -213,6 +252,8 @@ int main()
             sys_dup2(0, 2);
         }
     }
+
+    draw_welcome();
 
     sys_print("BabsonOS Shell v2.1 (Stabilized)\n");
     sys_print("Type 'help' for commands\n");
