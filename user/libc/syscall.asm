@@ -47,6 +47,8 @@ global sys_gfx_rect
 global sys_gfx_circle
 global sys_gfx_bmp
 global sys_gfx_text
+global sys_gfx_rect_rounded
+global sys_gfx_gradient
 
 global sys_ping_send
 global sys_ping_recv
@@ -99,6 +101,8 @@ SYS_GFX_RECT    equ 62
 SYS_GFX_CIRCLE  equ 63
 SYS_GFX_BMP     equ 64
 SYS_GFX_TEXT    equ 65
+SYS_GFX_RECT_ROUNDED equ 66
+SYS_GFX_GRADIENT equ 67
 
 SYS_PING_SEND  equ 39
 SYS_PING_RECV  equ 40
@@ -428,6 +432,19 @@ sys_gfx_text:
     mov ecx, [esp + 8]  ; y
     mov edx, [esp + 12] ; str
     mov esi, [esp + 16] ; color
+    int 0x80
+    ret
+
+; ---------------- GFX ADVANCED ----------------
+sys_gfx_rect_rounded:
+    mov eax, SYS_GFX_RECT_ROUNDED
+    lea ebx, [esp + 4]  ; Pointer to arg structure on stack
+    int 0x80
+    ret
+
+sys_gfx_gradient:
+    mov eax, SYS_GFX_GRADIENT
+    lea ebx, [esp + 4]  ; Pointer to arg structure on stack
     int 0x80
     ret
 

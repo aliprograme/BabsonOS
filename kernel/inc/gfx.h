@@ -19,6 +19,8 @@ void gfx_draw_pixel(int x, int y, color_t color);
 void gfx_draw_line(int x0, int y0, int x1, int y1, color_t color);
 void gfx_draw_rect(int x, int y, int w, int h, color_t color);
 void gfx_draw_rect_filled(int x, int y, int w, int h, color_t color);
+void gfx_draw_rect_rounded(int x, int y, int w, int h, int r, color_t color);
+void gfx_draw_gradient_vertical(int x, int y, int w, int h, color_t color1, color_t color2);
 void gfx_draw_circle(int x0, int y0, int radius, color_t color);
 void gfx_draw_circle_filled(int x0, int y0, int radius, color_t color);
 void gfx_draw_text(int x, int y, const char* str, color_t color);

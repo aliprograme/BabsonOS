@@ -58,5 +58,7 @@
 #define SYS_GFX_CIRCLE  63
 #define SYS_GFX_BMP     64
 #define SYS_GFX_TEXT    65
+#define SYS_GFX_RECT_ROUNDED 66
+#define SYS_GFX_GRADIENT 67
 
 #endif

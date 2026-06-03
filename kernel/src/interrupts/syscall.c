@@ -60,7 +60,6 @@ static inline void copy_to_user(void *dst, const void *src, uint32_t len)
 
 uint32_t syscall_handler(struct InterruptRegisters *regs)
 {
-    __asm__ volatile("sti");
     uint32_t syscall_id = regs->eax;
 
     switch (syscall_id)
@@ -620,6 +619,20 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     case SYS_GFX_TEXT:
         gfx_draw_text((int)regs->ebx, (int)regs->ecx, (const char *)regs->edx, (color_t)regs->esi);
         break;
+
+    case SYS_GFX_RECT_ROUNDED:
+    {
+        struct { int x, y, w, h, r; color_t color; } *args = (void *)regs->ebx;
+        gfx_draw_rect_rounded(args->x, args->y, args->w, args->h, args->r, args->color);
+        break;
+    }
+
+    case SYS_GFX_GRADIENT:
+    {
+        struct { int x, y, w, h; color_t c1, c2; } *args = (void *)regs->ebx;
+        gfx_draw_gradient_vertical(args->x, args->y, args->w, args->h, args->c1, args->c2);
+        break;
+    }
 
     case SYS_PING_SEND:
     {

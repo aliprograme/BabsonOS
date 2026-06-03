@@ -15,6 +15,21 @@ void gfx_draw_pixel(int x, int y, color_t color) {
 
 // Bresenham's line algorithm
 void gfx_draw_line(int x0, int y0, int x1, int y1, color_t color) {
+    // Fast horizontal line
+    if (y0 == y1) {
+        int start = x0 < x1 ? x0 : x1;
+        int end = x0 < x1 ? x1 : x0;
+        for (int i = start; i <= end; i++) fb_putpixel(i, y0, color);
+        return;
+    }
+    // Fast vertical line
+    if (x0 == x1) {
+        int start = y0 < y1 ? y0 : y1;
+        int end = y0 < y1 ? y1 : y0;
+        for (int i = start; i <= end; i++) fb_putpixel(x0, i, color);
+        return;
+    }
+
     int dx = ABS(x1 - x0), sx = x0 < x1 ? 1 : -1;
     int dy = -ABS(y1 - y0), sy = y0 < y1 ? 1 : -1;
     int err = dx + dy, e2;
@@ -40,6 +55,65 @@ void gfx_draw_rect(int x, int y, int w, int h, color_t color) {
 void gfx_draw_rect_filled(int x, int y, int w, int h, color_t color) {
     for (int j = y; j < y + h; j++) {
         gfx_draw_line(x, j, x + w - 1, j, color);
+    }
+}
+
+// Rounded Rectangle (filled)
+void gfx_draw_rect_rounded(int x, int y, int w, int h, int r, color_t color) {
+    if (r * 2 > w) r = w / 2;
+    if (r * 2 > h) r = h / 2;
+
+    // Center rectangle
+    gfx_draw_rect_filled(x + r, y, w - 2 * r, h, color);
+    // Left side rectangle
+    gfx_draw_rect_filled(x, y + r, r, h - 2 * r, color);
+    // Right side rectangle
+    gfx_draw_rect_filled(x + w - r, y + r, r, h - 2 * r, color);
+
+    // Corners using midpoint circle logic variants
+    int cx, cy;
+    // Top-left
+    cx = x + r; cy = y + r;
+    for (int i = 0; i <= r; i++) {
+        for (int j = 0; j <= r; j++) {
+            if (i*i + j*j <= r*r) gfx_draw_pixel(cx - i, cy - j, color);
+        }
+    }
+    // Top-right
+    cx = x + w - r - 1; cy = y + r;
+    for (int i = 0; i <= r; i++) {
+        for (int j = 0; j <= r; j++) {
+            if (i*i + j*j <= r*r) gfx_draw_pixel(cx + i, cy - j, color);
+        }
+    }
+    // Bottom-left
+    cx = x + r; cy = y + h - r - 1;
+    for (int i = 0; i <= r; i++) {
+        for (int j = 0; j <= r; j++) {
+            if (i*i + j*j <= r*r) gfx_draw_pixel(cx - i, cy + j, color);
+        }
+    }
+    // Bottom-right
+    cx = x + w - r - 1; cy = y + h - r - 1;
+    for (int i = 0; i <= r; i++) {
+        for (int j = 0; j <= r; j++) {
+            if (i*i + j*j <= r*r) gfx_draw_pixel(cx + i, cy + j, color);
+        }
+    }
+}
+
+// Vertical Gradient
+void gfx_draw_gradient_vertical(int x, int y, int w, int h, color_t color1, color_t color2) {
+    uint8_t a1 = (color1 >> 24) & 0xFF, r1 = (color1 >> 16) & 0xFF, g1 = (color1 >> 8) & 0xFF, b1 = color1 & 0xFF;
+    uint8_t a2 = (color2 >> 24) & 0xFF, r2 = (color2 >> 16) & 0xFF, g2 = (color2 >> 8) & 0xFF, b2 = color2 & 0xFF;
+
+    for (int j = 0; j < h; j++) {
+        uint8_t a = a1 + (a2 - a1) * j / h;
+        uint8_t r = r1 + (r2 - r1) * j / h;
+        uint8_t g = g1 + (g2 - g1) * j / h;
+        uint8_t b = b1 + (b2 - b1) * j / h;
+        color_t color = (a << 24) | (r << 16) | (g << 8) | b;
+        gfx_draw_line(x, y + j, x + w - 1, y + j, color);
     }
 }
 

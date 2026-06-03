@@ -58,6 +58,8 @@
 #define SYS_GFX_CIRCLE  63
 #define SYS_GFX_BMP     64
 #define SYS_GFX_TEXT    65
+#define SYS_GFX_RECT_ROUNDED 66
+#define SYS_GFX_GRADIENT 67
 
 /* ---------------- BASIC I/O ---------------- */
 void sys_print(const char* str);
@@ -132,6 +134,15 @@ void sys_gfx_rect(int x, int y, int w, int h, color_t color, int filled);
 void sys_gfx_circle(int x0, int y0, int radius, color_t color, int filled);
 int sys_gfx_bmp(const char* filename, int x, int y);
 void sys_gfx_text(int x, int y, const char* str, color_t color);
+void sys_gfx_rect_rounded(int x, int y, int w, int h, int r, color_t color);
+void sys_gfx_gradient(int x, int y, int w, int h, color_t c1, color_t c2);
+
+/* Nice UI Colors */
+#define COLOR_SKY_BLUE    0xFF87CEEB
+#define COLOR_DEEP_BLUE   0xFF00008B
+#define COLOR_DARK_GREY   0xFF555555
+#define COLOR_LIGHT_BLUE  0xFFADD8E6
+#define COLOR_PURPLE      0xFF800080
 
 /* POSIX-like constants */
 #define AF_INET     2
