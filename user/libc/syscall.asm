@@ -46,6 +46,9 @@ global sys_gfx_rect
 global sys_gfx_circle
 global sys_gfx_bmp
 
+global sys_ping_send
+global sys_ping_recv
+
 
 ; syscall numbers
 SYS_PRINT      equ 0
@@ -93,6 +96,9 @@ SYS_GFX_LINE    equ 61
 SYS_GFX_RECT    equ 62
 SYS_GFX_CIRCLE  equ 63
 SYS_GFX_BMP     equ 64
+
+SYS_PING_SEND  equ 39
+SYS_PING_RECV  equ 40
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -402,5 +408,26 @@ sys_gfx_bmp:
     mov ebx, [esp + 4]  ; filename
     mov ecx, [esp + 8]  ; x
     mov edx, [esp + 12] ; y
+    int 0x80
+    ret
+
+; ---------------- PING SEND ----------------
+sys_ping_send:
+    mov eax, SYS_PING_SEND
+    mov ebx, [esp + 4]      ; dst_ip
+    mov ecx, [esp + 8]      ; id
+    mov edx, [esp + 12]     ; sequence
+    mov esi, [esp + 16]     ; payload pointer
+    mov edi, [esp + 20]     ; payload_len
+    int 0x80
+    ret
+
+; ---------------- PING RECV ----------------
+sys_ping_recv:
+    mov eax, SYS_PING_RECV
+    mov ebx, [esp + 4]      ; id
+    mov ecx, [esp + 8]      ; sequence
+    mov edx, [esp + 12]     ; reply struct pointer
+    mov esi, [esp + 16]     ; timeout_ms
     int 0x80
     ret

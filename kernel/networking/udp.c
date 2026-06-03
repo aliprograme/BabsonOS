@@ -13,10 +13,10 @@ static struct arp_cache_entry arp_cache[ARP_CACHE_SIZE];
 
 void arp_cache_update(uint32_t ip, const uint8_t *mac)
 {
-    printf("[ARP CACHE]: update requested for 0x%x\n", ip);
+    // printf("[ARP CACHE]: update requested for 0x%x\n", ip);
     for (int i = 0; i < ARP_CACHE_SIZE; i++) {
         if (arp_cache[i].valid && arp_cache[i].ip == ip) {
-            printf("[ARP CACHE]: found existing entry at slot %d, clearing pending\n", i);
+            // printf("[ARP CACHE]: found existing entry at slot %d, clearing pending\n", i);
             for (int j = 0; j < 6; j++)
                 arp_cache[i].mac[j] = mac[j];
             arp_cache[i].pending = 0;
@@ -27,7 +27,7 @@ void arp_cache_update(uint32_t ip, const uint8_t *mac)
 
     for (int i = 0; i < ARP_CACHE_SIZE; i++) {
         if (!arp_cache[i].valid) {
-            printf("[ARP CACHE]: adding new entry to slot %d\n", i);
+            // printf("[ARP CACHE]: adding new entry to slot %d\n", i);
             arp_cache[i].ip = ip;
             arp_cache[i].valid = 1;
             arp_cache[i].pending = 0;
@@ -54,10 +54,10 @@ void arp_cache_update(uint32_t ip, const uint8_t *mac)
 
 void arp_cache_set_pending(uint32_t ip)
 {
-    printf("[ARP CACHE]: set_pending for 0x%x\n", ip);
+    // printf("[ARP CACHE]: set_pending for 0x%x\n", ip);
     for (int i = 0; i < ARP_CACHE_SIZE; i++) {
         if (arp_cache[i].valid && arp_cache[i].ip == ip) {
-            printf("[ARP CACHE]: slot %d already exists, marking pending\n", i);
+            // printf("[ARP CACHE]: slot %d already exists, marking pending\n", i);
             arp_cache[i].pending = 1;
             arp_cache[i].timestamp = 0;
             return;
@@ -79,7 +79,7 @@ void arp_cache_set_pending(uint32_t ip)
     arp_cache[slot].timestamp = 0;
     for (int j = 0; j < 6; j++)
         arp_cache[slot].mac[j] = 0;
-    printf("[ARP CACHE]: slot %d initialized as pending for 0x%x\n", slot, ip);
+    // printf("[ARP CACHE]: slot %d initialized as pending for 0x%x\n", slot, ip);
 }
 
 uint8_t *arp_cache_lookup(uint32_t ip)
@@ -91,7 +91,7 @@ uint8_t *arp_cache_lookup(uint32_t ip)
         if (arp_cache[i].pending) {
             arp_cache[i].timestamp++;
             if (arp_cache[i].timestamp > 1000) {
-                printf("[ARP CACHE]: slot %d timed out (pending too long)\n", i);
+                // printf("[ARP CACHE]: slot %d timed out (pending too long)\n", i);
                 arp_cache[i].pending = 0;
                 arp_cache[i].valid = 0;
                 return NULL;

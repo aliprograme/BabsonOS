@@ -253,5 +253,35 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- PING ----------------
+echo "[USER] Building PING..."
+$USER_CC $CFLAGS -c user/programs/ping.c -o user/build/ping.o
+
+echo "[USER] Linking PING..."
+$USER_LD -T user/linker.ld \
+    -o initrd/ping \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/ping.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- PING ----------------
+echo "[USER] Building TESTP..."
+$USER_CC $CFLAGS -c user/programs/test_printf.c -o user/build/test_printf.o
+
+echo "[USER] Linking PING..."
+$USER_LD -T user/linker.ld \
+    -o initrd/tpf \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/test_printf.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."

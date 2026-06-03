@@ -11,8 +11,8 @@ void arp_handle_packet(void *payload, uint16_t length)
 
     struct arp_packet *arp = (struct arp_packet *)payload;
 
-    printf("[ARP RX]: op=%u sender=0x%x target=0x%x\n", 
-           ntohs(arp->operation), arp->sender_ip, arp->target_ip);
+    // printf("[ARP RX]: op=%u sender=0x%x target=0x%x\n", 
+    //        ntohs(arp->operation), arp->sender_ip, arp->target_ip);
 
     if (ntohs(arp->hardware_type) != 1)
         return;
@@ -33,11 +33,11 @@ void arp_handle_packet(void *payload, uint16_t length)
         return;
     
     if (arp->target_ip != KERNEL_STATIC_IP) {
-        printf("[ARP]: request for 0x%x, ignoring (we are 0x%x)\n", arp->target_ip, KERNEL_STATIC_IP);
+        // printf("[ARP]: request for 0x%x, ignoring (we are 0x%x)\n", arp->target_ip, KERNEL_STATIC_IP);
         return;
     }
 
-    printf("[ARP]: request for our IP, sending reply\n");
+    // printf("[ARP]: request for our IP, sending reply\n");
 
     uint8_t frame[sizeof(struct eth_header) + sizeof(struct arp_packet)];
     struct eth_header *rep_eth = (struct eth_header *)frame;

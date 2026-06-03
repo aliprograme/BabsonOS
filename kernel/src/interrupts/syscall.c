@@ -17,6 +17,7 @@
 #include "framebuffer.h"
 #include "input.h"
 #include "gfx.h"
+#include "kping.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -37,11 +38,14 @@ static inline int copy_from_user(void *dst, const void *src, uint32_t max_len)
     const uint8_t *s = (const uint8_t *)src;
     uint8_t *d = (uint8_t *)dst;
     uint32_t i;
-    for (i = 0; i < max_len; i++) {
+    for (i = 0; i < max_len; i++)
+    {
         d[i] = s[i];
-        if (s[i] == '\0') break;
+        if (s[i] == '\0')
+            break;
     }
-    if (i >= max_len) d[max_len - 1] = '\0';
+    if (i >= max_len)
+        d[max_len - 1] = '\0';
     return (int)i;
 }
 
@@ -49,7 +53,8 @@ static inline void copy_to_user(void *dst, const void *src, uint32_t len)
 {
     uint8_t *d = (uint8_t *)dst;
     const uint8_t *s = (const uint8_t *)src;
-    for (uint32_t i = 0; i < len; i++) d[i] = s[i];
+    for (uint32_t i = 0; i < len; i++)
+        d[i] = s[i];
 }
 
 uint32_t syscall_handler(struct InterruptRegisters *regs)
@@ -69,9 +74,12 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     }
 
     case SYS_CLEAR:
-        if (fb_is_initialized()) {
+        if (fb_is_initialized())
+        {
             console_clear();
-        } else {
+        }
+        else
+        {
             Reset();
         }
         clear_input_buffer();
@@ -110,7 +118,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
             for (int i = 0;; i++)
             {
                 struct dirent *de = readdir_fs(dir, i);
-                if (!de) break;
+                if (!de)
+                    break;
 
                 fs_node_t *node = finddir_fs(dir, de->name);
                 if (node)
@@ -391,9 +400,9 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
             (char *)regs->edx);
         break;
 
-    // =============================================================================
-    // NETWORKING SYSCALLS — WITH USER↔KERNEL COPY BOUND CHECKING
-    // =============================================================================
+        // =============================================================================
+        // NETWORKING SYSCALLS — WITH USER↔KERNEL COPY BOUND CHECKING
+        // =============================================================================
 
     case SYS_SOCKET:
     {
@@ -564,14 +573,23 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_GFX_LINE:
     {
-        struct { int x0, y0, x1, y1; color_t color; } *args = (void*)regs->ebx;
+        struct
+        {
+            int x0, y0, x1, y1;
+            color_t color;
+        } *args = (void *)regs->ebx;
         gfx_draw_line(args->x0, args->y0, args->x1, args->y1, args->color);
         break;
     }
 
     case SYS_GFX_RECT:
     {
-        struct { int x, y, w, h; color_t color; int filled; } *args = (void*)regs->ebx;
+        struct
+        {
+            int x, y, w, h;
+            color_t color;
+            int filled;
+        } *args = (void *)regs->ebx;
         if (args->filled)
             gfx_draw_rect_filled(args->x, args->y, args->w, args->h, args->color);
         else
@@ -581,7 +599,12 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_GFX_CIRCLE:
     {
-        struct { int x0, y0, radius; color_t color; int filled; } *args = (void*)regs->ebx;
+        struct
+        {
+            int x0, y0, radius;
+            color_t color;
+            int filled;
+        } *args = (void *)regs->ebx;
         if (args->filled)
             gfx_draw_circle_filled(args->x0, args->y0, args->radius, args->color);
         else
@@ -590,8 +613,65 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     }
 
     case SYS_GFX_BMP:
-        regs->eax = gfx_draw_bmp((const char*)regs->ebx, (int)regs->ecx, (int)regs->edx);
+        regs->eax = gfx_draw_bmp((const char *)regs->ebx, (int)regs->ecx, (int)regs->edx);
         break;
+
+    case SYS_PING_SEND:
+    {
+        uint32_t dst_ip = (uint32_t)regs->ebx;
+        uint16_t id = (uint16_t)regs->ecx;
+        uint16_t sequence = (uint16_t)regs->edx;
+        const uint8_t *user_payload = (const uint8_t *)regs->esi;
+        uint16_t payload_len = (uint16_t)regs->edi;
+
+        /* Sanity limits */
+        if (payload_len > 56)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        /* Copy payload from userspace */
+        uint8_t kpayload[56];
+        if (payload_len > 0 && user_payload)
+        {
+            for (uint16_t i = 0; i < payload_len; i++)
+                kpayload[i] = user_payload[i];
+        }
+
+        int ret = ping_send_request(dst_ip, id, sequence,
+                                    payload_len > 0 ? kpayload : NULL, payload_len);
+        regs->eax = (uint32_t)ret;
+        break;
+    }
+
+    case SYS_PING_RECV:
+    {
+        uint16_t id = (uint16_t)regs->ebx;
+        uint16_t sequence = (uint16_t)regs->ecx;
+        struct ping_reply *user_reply = (struct ping_reply *)regs->edx;
+        uint32_t timeout_ms = (uint32_t)regs->esi;
+
+        if (!user_reply)
+        {
+            regs->eax = (uint32_t)-1;
+            break;
+        }
+
+        struct ping_reply kreply;
+        memset(&kreply, 0, sizeof(kreply));
+
+        int ret = ping_recv_reply(id, sequence, &kreply, timeout_ms);
+
+        if (ret == 0)
+        {
+            /* Copy reply to userspace */
+            copy_to_user(user_reply, &kreply, sizeof(struct ping_reply));
+        }
+
+        regs->eax = (uint32_t)ret;
+        break;
+    }
 
     default:
         printf("BabsonOS: Unknown Syscall ID %d\n", syscall_id);
