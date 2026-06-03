@@ -96,7 +96,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
     }
 
     case SYS_EXIT:
-        printf("[KERNEL]: Task gracefully requested termination via Syscall.\n");
+        // printf("[KERNEL]: Task gracefully requested termination via Syscall.\n");
         killTask(currentTask->id);
         return schedule(0);
 
@@ -249,7 +249,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         const char *path = (const char *)regs->ebx;
         uint32_t flags = regs->ecx;
         int fd = vfs_open(path, flags);
-        printf("FD = %d \n", fd);
+        // printf("FD = %d \n", fd);
         regs->eax = fd;
         break;
     }

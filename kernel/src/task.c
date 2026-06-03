@@ -261,7 +261,7 @@ int killTask(int pid)
                 // If it IS the current task, we just mark it dead and removed from the list.
                 // The actual task struct and stack will remain as "zombie" memory for now
                 // to avoid crashing while the CPU is still using this stack.
-                printf("[TASK]: Process %d marked as DEAD (zombie)\n", pid);
+                // printf("[TASK]: Process %d marked as DEAD (zombie)\n", pid);
             }
 
             return 0;
