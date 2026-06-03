@@ -74,6 +74,21 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- DRAW ----------------
+echo "[USER] Building DRAW..."
+$USER_CC $CFLAGS -c user/programs/draw.c -o user/build/draw.o
+
+echo "[USER] Linking DRAW..."
+$USER_LD -T user/linker.ld \
+    -o initrd/draw \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/draw.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 # ---------------- LS ----------------
 echo "[USER] Building LS..."
 $USER_CC $CFLAGS -c user/programs/ls.c -o user/build/ls.o

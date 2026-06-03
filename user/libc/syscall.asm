@@ -40,6 +40,12 @@ global sys_bind
 global sys_listen
 global sys_dns_resolve
 
+global sys_gfx_pixel
+global sys_gfx_line
+global sys_gfx_rect
+global sys_gfx_circle
+global sys_gfx_bmp
+
 
 ; syscall numbers
 SYS_PRINT      equ 0
@@ -81,6 +87,12 @@ SYS_BIND        equ 35
 SYS_LISTEN      equ 36
 SYS_ACCEPT      equ 37
 SYS_DNS_RESOLVE equ 38
+
+SYS_GFX_PIXEL   equ 60
+SYS_GFX_LINE    equ 61
+SYS_GFX_RECT    equ 62
+SYS_GFX_CIRCLE  equ 63
+SYS_GFX_BMP     equ 64
 
 ; ---------------- PRINT ----------------
 sys_print:
@@ -351,5 +363,44 @@ sys_dns_resolve:
     mov eax, SYS_DNS_RESOLVE
     mov ebx, [esp + 4]      ; hostname pointer
     mov ecx, [esp + 8]      ; out_ip pointer
+    int 0x80
+    ret
+
+; ---------------- GFX PIXEL ----------------
+sys_gfx_pixel:
+    mov eax, SYS_GFX_PIXEL
+    mov ebx, [esp + 4]  ; x
+    mov ecx, [esp + 8]  ; y
+    mov edx, [esp + 12] ; color
+    int 0x80
+    ret
+
+; ---------------- GFX LINE ----------------
+sys_gfx_line:
+    mov eax, SYS_GFX_LINE
+    lea ebx, [esp + 4]  ; Address of struct on stack {x0, y0, x1, y1, color}
+    int 0x80
+    ret
+
+; ---------------- GFX RECT ----------------
+sys_gfx_rect:
+    mov eax, SYS_GFX_RECT
+    lea ebx, [esp + 4]  ; Address of struct on stack {x, y, w, h, color, filled}
+    int 0x80
+    ret
+
+; ---------------- GFX CIRCLE ----------------
+sys_gfx_circle:
+    mov eax, SYS_GFX_CIRCLE
+    lea ebx, [esp + 4]  ; Address of struct on stack {x0, y0, radius, color, filled}
+    int 0x80
+    ret
+
+; ---------------- GFX BMP ----------------
+sys_gfx_bmp:
+    mov eax, SYS_GFX_BMP
+    mov ebx, [esp + 4]  ; filename
+    mov ecx, [esp + 8]  ; x
+    mov edx, [esp + 12] ; y
     int 0x80
     ret

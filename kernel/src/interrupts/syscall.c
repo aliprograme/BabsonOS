@@ -16,6 +16,7 @@
 #include "console.h"
 #include "framebuffer.h"
 #include "input.h"
+#include "gfx.h"
 
 extern volatile bool line_ready;
 extern uint16_t line;
@@ -555,6 +556,41 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         printf("  kill <PID>              - Kill/Stop process\n");
         clear_input_buffer();
         update_start_line();
+        break;
+
+    case SYS_GFX_PIXEL:
+        gfx_draw_pixel((int)regs->ebx, (int)regs->ecx, (color_t)regs->edx);
+        break;
+
+    case SYS_GFX_LINE:
+    {
+        struct { int x0, y0, x1, y1; color_t color; } *args = (void*)regs->ebx;
+        gfx_draw_line(args->x0, args->y0, args->x1, args->y1, args->color);
+        break;
+    }
+
+    case SYS_GFX_RECT:
+    {
+        struct { int x, y, w, h; color_t color; int filled; } *args = (void*)regs->ebx;
+        if (args->filled)
+            gfx_draw_rect_filled(args->x, args->y, args->w, args->h, args->color);
+        else
+            gfx_draw_rect(args->x, args->y, args->w, args->h, args->color);
+        break;
+    }
+
+    case SYS_GFX_CIRCLE:
+    {
+        struct { int x0, y0, radius; color_t color; int filled; } *args = (void*)regs->ebx;
+        if (args->filled)
+            gfx_draw_circle_filled(args->x0, args->y0, args->radius, args->color);
+        else
+            gfx_draw_circle(args->x0, args->y0, args->radius, args->color);
+        break;
+    }
+
+    case SYS_GFX_BMP:
+        regs->eax = gfx_draw_bmp((const char*)regs->ebx, (int)regs->ecx, (int)regs->edx);
         break;
 
     default:

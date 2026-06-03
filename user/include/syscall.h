@@ -92,7 +92,22 @@ int      sys_listen(int sockfd);
 int      sys_send(int sockfd, const void *data, int len);
 int      sys_recv(int sockfd, void *buf, int max_len);
 int      sys_dns_resolve(const char *hostname, unsigned int *out_ip);
- 
+
+// ---------------- GFX ----------------
+#define SYS_GFX_PIXEL   60
+#define SYS_GFX_LINE    61
+#define SYS_GFX_RECT    62
+#define SYS_GFX_CIRCLE  63
+#define SYS_GFX_BMP     64
+
+typedef unsigned int color_t;
+
+void sys_gfx_pixel(int x, int y, color_t color);
+void sys_gfx_line(int x0, int y0, int x1, int y1, color_t color);
+void sys_gfx_rect(int x, int y, int w, int h, color_t color, int filled);
+void sys_gfx_circle(int x0, int y0, int radius, color_t color, int filled);
+int  sys_gfx_bmp(const char* filename, int x, int y);
+
 // Convenience constants matching POSIX (userspace only)
 #define AF_INET     2
 #define SOCK_STREAM 1

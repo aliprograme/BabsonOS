@@ -50,7 +50,7 @@ ata.o block.o ext2.o ext2_vfs.o \
 sys_mount.o mbr.o pci.o e1000.o \
 udp.o tcp.o ksocket.o dns.o \
 ethernet.o arp.o ipv4.o icmp.o \
-serial.o framebuffer.o console.o font8x16.o
+serial.o framebuffer.o console.o font8x16.o gfx.o
 
 # =========================
 # DEFAULT TARGET
@@ -117,6 +117,7 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/framebuffer.c -o framebuffer.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/console.c -o console.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/font8x16.c -o font8x16.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/gfx.c -o gfx.o
 
 
 # =========================
