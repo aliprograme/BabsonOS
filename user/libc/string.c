@@ -104,6 +104,7 @@ void *memcpy(void *dest, const void *src, uint32_t size)
 }
 
 int memcmp(const void *a, const void *b, uint32_t size)
+
 {
     const uint8_t *x = (const uint8_t *)a;
     const uint8_t *y = (const uint8_t *)b;
@@ -112,6 +113,65 @@ int memcmp(const void *a, const void *b, uint32_t size)
     {
         if (x[i] != y[i])
             return x[i] - y[i];
+    }
+
+    return 0;
+}
+
+char *strrchr(const char *s, int c)
+{
+    const char *last = 0;
+
+    while (*s)
+    {
+        if (*s == (char)c)
+            last = s;
+        s++;
+    }
+
+    if ((char)c == '\0')
+        return (char *)s;
+
+    return (char *)last;
+}
+
+char *strncpy(char *dest, const char *src, int n)
+{
+    int i;
+
+    for (i = 0; i < n && src[i]; i++)
+        dest[i] = src[i];
+
+    for (; i < n; i++)
+        dest[i] = '\0';
+
+    return dest;
+}
+
+static char tolower_ascii(char c)
+{
+    if (c >= 'A' && c <= 'Z')
+        return c + ('a' - 'A');
+
+    return c;
+}
+
+int strncasecmp(const char *s1, const char *s2, int n)
+{
+    while (n > 0)
+    {
+        char c1 = tolower_ascii(*s1);
+        char c2 = tolower_ascii(*s2);
+
+        if (c1 != c2)
+            return (unsigned char)c1 - (unsigned char)c2;
+
+        if (c1 == '\0')
+            return 0;
+
+        s1++;
+        s2++;
+        n--;
     }
 
     return 0;

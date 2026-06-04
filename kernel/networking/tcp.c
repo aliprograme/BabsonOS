@@ -239,6 +239,71 @@ int tcp_listen(uint16_t local_port, tcp_on_data_t on_data, tcp_on_close_t on_clo
 // PUBLIC API — SEND
 // =============================================================================
 
+// int tcp_send(int sock_id, const void *data, uint16_t len)
+// {
+//     if (sock_id < 0 || sock_id >= TCP_MAX_SOCKETS)
+//         return -1;
+
+//     struct tcp_socket *s = &sockets[sock_id];
+
+//     if (s->state != TCP_ESTABLISHED)
+//     {
+//         return -1;
+//     }
+
+//     // Check if there's space in the TX buffer
+//     if (len > TCP_BUF_SIZE - s->tx_len)
+//     {
+//         printf("[TCP]: TX buffer full on socket %d (tx_len=%u, requested=%u)\n", 
+//                sock_id, s->tx_len, len);
+//         return -1;
+//     }
+
+//     // Copy data into TX buffer
+//     memcpy(s->tx_buf + s->tx_len, data, len);
+//     s->tx_len += len;
+
+//     // Try to send as much as possible now
+//     while (s->tx_len > 0)
+//     {
+//         uint32_t in_flight = s->snd_nxt - s->snd_una;
+//         uint32_t window = s->snd_wnd > in_flight ? s->snd_wnd - in_flight : 0;
+        
+//         if (window == 0)
+//             break;  // Can't send more, wait for ACK to open window
+
+//         uint16_t send_len = s->tx_len;
+//         if (send_len > window)
+//             send_len = (uint16_t)window;
+//         if (send_len > TCP_MSS)
+//             send_len = TCP_MSS;
+
+//         tcp_transmit(s,
+//                      TCP_FLAG_ACK | TCP_FLAG_PSH,
+//                      s->snd_nxt,
+//                      s->rcv_nxt,
+//                      s->tx_buf,      // ← BUG: always sends from start of buffer!
+//                      send_len,
+//                      0);
+
+//         s->snd_nxt += send_len;
+        
+//         // *** CRITICAL FIX: Remove sent bytes from front of buffer ***
+//         uint16_t remaining = s->tx_len - send_len;
+//         for (uint16_t i = 0; i < remaining; i++)
+//             s->tx_buf[i] = s->tx_buf[i + send_len];
+//         s->tx_len = remaining;
+
+//         if (s->retransmit_timer == 0)
+//         {
+//             s->retransmit_timer = TCP_RETRANSMIT_TICKS;
+//             s->retransmit_count = 0;
+//         }
+//     }
+
+//     return (int)len;
+// }
+
 int tcp_send(int sock_id, const void *data, uint16_t len)
 {
     if (sock_id < 0 || sock_id >= TCP_MAX_SOCKETS)
@@ -247,11 +312,7 @@ int tcp_send(int sock_id, const void *data, uint16_t len)
     struct tcp_socket *s = &sockets[sock_id];
 
     if (s->state != TCP_ESTABLISHED)
-    {
-        // printf("[TCP]: tcp_send on non-ESTABLISHED socket %d (%s)\n",
-        //        sock_id, tcp_state_name(s->state));
         return -1;
-    }
 
     if (len > TCP_BUF_SIZE - s->tx_len)
     {
@@ -262,7 +323,7 @@ int tcp_send(int sock_id, const void *data, uint16_t len)
     memcpy(s->tx_buf + s->tx_len, data, len);
     s->tx_len += len;
 
-    while (s->tx_len > 0 && SEQ_LT(s->snd_nxt, s->snd_una + s->snd_wnd))
+    while (s->tx_len > 0)
     {
         uint32_t in_flight = s->snd_nxt - s->snd_una;
         uint32_t window = s->snd_wnd > in_flight ? s->snd_wnd - in_flight : 0;
@@ -270,32 +331,30 @@ int tcp_send(int sock_id, const void *data, uint16_t len)
             break;
 
         uint16_t send_len = s->tx_len;
-        if (send_len > window)
-            send_len = (uint16_t)window;
-        if (send_len > TCP_MSS)
-            send_len = TCP_MSS;
+        if (send_len > window) send_len = (uint16_t)window;
+        if (send_len > TCP_MSS) send_len = TCP_MSS;
 
-        tcp_transmit(s,
-                     TCP_FLAG_ACK | TCP_FLAG_PSH,
-                     s->snd_nxt,
-                     s->rcv_nxt,
-                     s->tx_buf,
-                     send_len,
-                     0);
+        tcp_transmit(s, TCP_FLAG_ACK | TCP_FLAG_PSH,
+                     s->snd_nxt, s->rcv_nxt,
+                     s->tx_buf, send_len, 0);
 
         s->snd_nxt += send_len;
+
+        /* SHIFT buffer: remove sent bytes from front */
+        uint16_t remaining = s->tx_len - send_len;
+        for (uint16_t i = 0; i < remaining; i++)
+            s->tx_buf[i] = s->tx_buf[i + send_len];
+        s->tx_len = remaining;
 
         if (s->retransmit_timer == 0)
         {
             s->retransmit_timer = TCP_RETRANSMIT_TICKS;
             s->retransmit_count = 0;
         }
-        break;
     }
 
-    return 0;
+    return (int)len;
 }
-
 // =============================================================================
 // PUBLIC API — CLOSE
 // =============================================================================

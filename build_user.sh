@@ -313,5 +313,20 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- CURL ----------------
+echo "[USER] Building CURL..."
+$USER_CC $CFLAGS -c user/programs/curl.c -o user/build/curl.o
+
+echo "[USER] Linking CURL..."
+$USER_LD -T user/linker.ld \
+    -o initrd/curl \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/curl.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."
