@@ -255,7 +255,7 @@ static int buf_append_int(char *buf, int pos, int max, int val)
 static int send_http_request(int fd, const struct parsed_url *url, const struct curl_opts *opts)
 {
     int req_size = 4096;
-    char *req = (char *)sys_sbrk(req_size);
+    char *req = (char *)malloc(req_size);
     if (!req) {
         sys_print("curl: out of memory\n");
         return -1;
@@ -328,13 +328,13 @@ static int send_http_request(int fd, const struct parsed_url *url, const struct 
         int n = sys_send(fd, req + total, pos - total);
         if (n < 0) {
             sys_print("curl: send failed\n");
-            sys_sbrk(-req_size);
+            free(req);
             return -1;
         }
         total += n;
     }
     
-    sys_sbrk(-req_size);
+    free(req);
     return 0;
 }
 
@@ -595,7 +595,7 @@ static void read_body(int fd, int out_fd, int silent, int pretty, int progress,
     
     if (pretty && is_html) {
         html_cap = 8192;
-        html_accum = (char *)sys_sbrk(html_cap);
+        html_accum = (char *)malloc(html_cap);
         if (!html_accum) pretty = 0;
     }
     
@@ -608,10 +608,8 @@ static void read_body(int fd, int out_fd, int silent, int pretty, int progress,
             /* Accumulate for pretty print */
             if (html_size + n >= html_cap) {
                 int new_cap = html_cap * 2;
-                char *new_buf = (char *)sys_sbrk(new_cap);
+                char *new_buf = (char *)realloc(html_accum, new_cap);
                 if (new_buf) {
-                    memcpy(new_buf, html_accum, (uint32_t)html_size);
-                    sys_sbrk(-html_cap);
                     html_accum = new_buf;
                     html_cap = new_cap;
                 }
@@ -649,7 +647,7 @@ static void read_body(int fd, int out_fd, int silent, int pretty, int progress,
         html_accum[html_size] = '\0';
         sys_print("\n");
         pretty_print_html(html_accum);
-        sys_sbrk(-html_cap);
+        free(html_accum);
     }
 }
 

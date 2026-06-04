@@ -7,6 +7,7 @@ int atoi(const char *str);
 void* malloc(uint32_t size);
 void free(void* ptr);
 void* realloc(void* ptr, uint32_t size);
+void* calloc(uint32_t nmemb, uint32_t size);
 
 // Convert integer to string.
 // buf    — output buffer (caller must provide at least 12 bytes for int32)

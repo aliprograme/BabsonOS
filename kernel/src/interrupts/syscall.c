@@ -351,19 +351,36 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         uint32_t old_heap_end = currentTask->heap_end;
         uint32_t new_heap_end = old_heap_end + increment;
 
+        // Prevent heap from growing into kernel space or overflowing
+        if (new_heap_end >= 0xC0000000 || (increment > 0 && new_heap_end < old_heap_end))
+        {
+            regs->eax = 0xFFFFFFFF; // -1
+            break;
+        }
+
         if (increment > 0)
         {
-            uint32_t start_page = (old_heap_end + 4095) & ~4095;
-            uint32_t end_page = (new_heap_end + 4095) & ~4095;
-            for (uint32_t addr = start_page; addr < end_page; addr += 4096)
+            // Map any pages that are needed but not yet mapped
+            for (uint32_t addr = (old_heap_end & ~0xFFF); addr < new_heap_end; addr += 4096)
             {
-                uint32_t phys = pmmAllocPageFrame();
-                memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+                if (!memIsMapped(addr))
+                {
+                    uint32_t phys = pmmAllocPageFrame();
+                    if (phys == 0)
+                    {
+                        // Out of memory! 
+                        // In a real OS we'd undo previous mappings here.
+                        regs->eax = 0xFFFFFFFF;
+                        goto sbrk_done;
+                    }
+                    memMapPage(addr, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+                }
             }
         }
 
         currentTask->heap_end = new_heap_end;
         regs->eax = old_heap_end;
+    sbrk_done:
         break;
     }
 

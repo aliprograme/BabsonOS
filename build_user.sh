@@ -328,5 +328,20 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- TEST_MALLOC ----------------
+echo "[USER] Building TEST_MALLOC..."
+$USER_CC $CFLAGS -c user/programs/test_malloc.c -o user/build/test_malloc.o
+
+echo "[USER] Linking TEST_MALLOC..."
+$USER_LD -T user/linker.ld \
+    -o initrd/test_malloc \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/test_malloc.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
     
 echo "[USER] Done."

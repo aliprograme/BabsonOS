@@ -282,6 +282,19 @@ void memFreePageDir(uint32_t *dir)
         memChangePageDir(oldDir);
 }
 
+int memIsMapped(uint32_t virtualAddr)
+{
+    uint32_t pdIndex = virtualAddr >> 22;
+    uint32_t ptIndex = (virtualAddr >> 12) & 0x3FF;
+
+    uint32_t *pageDir = REC_PAGEDIR;
+    if (!(pageDir[pdIndex] & PAGE_FLAG_PRESENT))
+        return 0;
+
+    uint32_t *pt = REC_PAGETABLE(pdIndex);
+    return (pt[ptIndex] & PAGE_FLAG_PRESENT);
+}
+
 void memSetupCleanPaging(void)
 {
     memset(kernel_pagedir, 0, sizeof(kernel_pagedir));
