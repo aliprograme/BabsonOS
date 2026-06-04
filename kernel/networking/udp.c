@@ -4,105 +4,9 @@
 #include "ethernet.h"
 #include "ipv4.h"
 #include "kmalloc.h"
+#include "arp.h"
 
-// =============================================================================
-// ARP CACHE
-// =============================================================================
-
-static struct arp_cache_entry arp_cache[ARP_CACHE_SIZE];
-
-void arp_cache_update(uint32_t ip, const uint8_t *mac)
-{
-    // printf("[ARP CACHE]: update requested for 0x%x\n", ip);
-    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
-        if (arp_cache[i].valid && arp_cache[i].ip == ip) {
-            // printf("[ARP CACHE]: found existing entry at slot %d, clearing pending\n", i);
-            for (int j = 0; j < 6; j++)
-                arp_cache[i].mac[j] = mac[j];
-            arp_cache[i].pending = 0;
-            arp_cache[i].timestamp = 0;
-            return;
-        }
-    }
-
-    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
-        if (!arp_cache[i].valid) {
-            // printf("[ARP CACHE]: adding new entry to slot %d\n", i);
-            arp_cache[i].ip = ip;
-            arp_cache[i].valid = 1;
-            arp_cache[i].pending = 0;
-            arp_cache[i].timestamp = 0;
-            for (int j = 0; j < 6; j++)
-                arp_cache[i].mac[j] = mac[j];
-            // printf("[ARP CACHE]: learned  ip=%u.%u.%u.%u (0x%x)  mac=%x:%x:%x:%x:%x:%x\n",
-            //        ((uint8_t *)&ip)[0], ((uint8_t *)&ip)[1],
-            //        ((uint8_t *)&ip)[2], ((uint8_t *)&ip)[3],
-            //        ip,
-            //        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-            return;
-        }
-    }
-
-    printf("[ARP CACHE]: table full, evicting slot 0\n");
-    arp_cache[0].ip = ip;
-    arp_cache[0].valid = 1;
-    arp_cache[0].pending = 0;
-    arp_cache[0].timestamp = 0;
-    for (int j = 0; j < 6; j++)
-        arp_cache[0].mac[j] = mac[j];
-}
-
-void arp_cache_set_pending(uint32_t ip)
-{
-    // printf("[ARP CACHE]: set_pending for 0x%x\n", ip);
-    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
-        if (arp_cache[i].valid && arp_cache[i].ip == ip) {
-            // printf("[ARP CACHE]: slot %d already exists, marking pending\n", i);
-            arp_cache[i].pending = 1;
-            arp_cache[i].timestamp = 0;
-            return;
-        }
-    }
-
-    int slot = -1;
-    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
-        if (!arp_cache[i].valid) { slot = i; break; }
-    }
-    if (slot == -1) {
-        printf("[ARP CACHE]: table full for pending, evicting slot 0\n");
-        slot = 0;
-    }
-
-    arp_cache[slot].ip = ip;
-    arp_cache[slot].valid = 1;
-    arp_cache[slot].pending = 1;
-    arp_cache[slot].timestamp = 0;
-    for (int j = 0; j < 6; j++)
-        arp_cache[slot].mac[j] = 0;
-    // printf("[ARP CACHE]: slot %d initialized as pending for 0x%x\n", slot, ip);
-}
-
-uint8_t *arp_cache_lookup(uint32_t ip)
-{
-    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
-        if (!arp_cache[i].valid) continue;
-        if (arp_cache[i].ip != ip) continue;
-
-        if (arp_cache[i].pending) {
-            arp_cache[i].timestamp++;
-            if (arp_cache[i].timestamp > 1000) {
-                // printf("[ARP CACHE]: slot %d timed out (pending too long)\n", i);
-                arp_cache[i].pending = 0;
-                arp_cache[i].valid = 0;
-                return NULL;
-            }
-            return (uint8_t *)-1;  // ARP in progress
-        }
-
-        return arp_cache[i].mac;
-    }
-    return NULL;
-}
+extern struct arp_cache_entry arp_cache[ARP_CACHE_SIZE];
 
 // =============================================================================
 // UDP SOCKET TABLE
@@ -128,12 +32,7 @@ static void udp_hex_dump(const void *buffer, uint16_t len)
     printf("\n");
 }
 
-static uint16_t udp_checksum(
-    uint32_t    src_ip,
-    uint32_t    dst_ip,
-    const void *udp_hdr,
-    uint16_t    udp_total
-)
+static uint16_t udp_checksum(uint32_t src_ip,uint32_t dst_ip,const void *udp_hdr,uint16_t udp_total)
 {
     struct udp_pseudo_header ph;
     ph.src_ip     = src_ip;
@@ -263,8 +162,8 @@ void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
     // printf("[UDP RX]: src=%u  dst=%u  data_len=%u\n",
     //        src_port, dst_port, data_len);
 
-    if (data_len > 0)
-        udp_hex_dump(data, data_len);
+    // if (data_len > 0)
+    //     udp_hex_dump(data, data_len);
 
     struct eth_header *eth =
         (struct eth_header *)((uint8_t *)ip_hdr - sizeof(struct eth_header));
@@ -289,13 +188,7 @@ void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
 // PUBLIC API — TRANSMIT PATH
 // =============================================================================
 
-int udp_send(
-    uint32_t    dst_ip,
-    uint16_t    src_port,
-    uint16_t    dst_port,
-    const void *data,
-    uint16_t    data_len
-)
+int udp_send(uint32_t dst_ip,uint16_t src_port,uint16_t dst_port,const void *data,uint16_t data_len)
 {
     if (data_len > UDP_MAX_PAYLOAD) {
         printf("[UDP TX]: payload too large (%u > %u)\n", data_len, UDP_MAX_PAYLOAD);
@@ -328,12 +221,7 @@ int udp_send(
 // BUILT-IN SERVICES
 // =============================================================================
 
-void udp_echo_service(
-    uint8_t  *data,
-    uint16_t  len,
-    uint16_t  src_port,
-    uint32_t  src_ip
-)
+void udp_echo_service(uint8_t  *data,uint16_t  len,uint16_t  src_port,uint32_t  src_ip)
 {
     // printf("[UDP ECHO]: reflecting %u bytes back to port %u\n", len, src_port);
     udp_send(src_ip, 1234, src_port, data, len);

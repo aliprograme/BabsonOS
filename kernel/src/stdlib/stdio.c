@@ -3,7 +3,7 @@
 #include "serial.h"
 #include "framebuffer.h"
 #include "console.h"
-
+//
 const char lowerChars[] = "0123456789abcdef";
 const char upperChars[] = "0123456789ABCDEF";
 

@@ -18,7 +18,7 @@ int cursor_y = 0;
 static int cursor_visible = 1;
 static int cursor_blink_on = 1;
 
-// Static buffers to ensure stability during early boot and task switching
+// Static buffers to ensure stability during early boot and task switching.
 static uint16_t char_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];
 static uint32_t fg_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];
 static uint32_t bg_buffer[CONSOLE_MAX_HEIGHT][CONSOLE_MAX_WIDTH];

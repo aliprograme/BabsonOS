@@ -75,39 +75,6 @@ struct udp_pseudo_header
 } __attribute__((packed));
 
 // =============================================================================
-// ARP CACHE
-//
-// A minimal flat table mapping IPv4 address → MAC address.  Entries are
-// populated automatically whenever the kernel receives an ARP request
-// (arp_handle_packet calls arp_cache_update) or an ARP reply.
-//
-// Lookup is O(n) over ARP_CACHE_SIZE entries.  For a single-guest kernel
-// talking to one host this is completely fine.
-// =============================================================================
-
-#define ARP_CACHE_SIZE 16
-
-
-
-struct arp_cache_entry
-{
-    uint32_t ip;           // IPv4 address in host/wire byte order (same as MAKE_IP)
-    uint8_t mac[6];        // Ethernet MAC address
-    uint8_t valid;         // 1 = entry is populated, 0 = free slot
-    uint8_t pending;       // NEW: ARP request sent, waiting for reply
-    uint32_t timestamp; // NEW: tick count when request was sent
-};
-
-// Called from arp_handle_packet whenever we see any ARP packet (request or
-// reply) — we learn the sender's IP→MAC mapping for free.
-void arp_cache_update(uint32_t ip, const uint8_t *mac);
-
-// Returns a pointer to the 6-byte MAC for the given IP, or NULL on miss.
-// The pointer is into the static cache table and is valid until the next
-// arp_cache_update call — callers must copy it before yielding.
-uint8_t *arp_cache_lookup(uint32_t ip);
-
-// =============================================================================
 // UDP SOCKET TABLE
 // =============================================================================
 
@@ -130,8 +97,6 @@ typedef void (*udp_handler_t)(
 
 // Zero the socket table.  Call once during driver init.
 void udp_init(void);
-
-void arp_cache_set_pending(uint32_t ip);  // NEW
 
 // Register a handler for incoming datagrams on dst_port (host byte order).
 // Returns 0 on success, -1 if the table is full.

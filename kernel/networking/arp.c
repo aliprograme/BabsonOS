@@ -4,6 +4,106 @@
 #include "stdint.h"
 #include "stdio.h"
 
+// =============================================================================
+// ARP CACHE
+// =============================================================================
+
+struct arp_cache_entry arp_cache[ARP_CACHE_SIZE];
+
+void arp_cache_update(uint32_t ip, const uint8_t *mac)
+{
+    // printf("[ARP CACHE]: update requested for 0x%x\n", ip);
+    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
+        if (arp_cache[i].valid && arp_cache[i].ip == ip) {
+            // printf("[ARP CACHE]: found existing entry at slot %d, clearing pending\n", i);
+            for (int j = 0; j < 6; j++)
+                arp_cache[i].mac[j] = mac[j];
+            arp_cache[i].pending = 0;
+            arp_cache[i].timestamp = 0;
+            return;
+        }
+    }
+
+    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
+        if (!arp_cache[i].valid) {
+            // printf("[ARP CACHE]: adding new entry to slot %d\n", i);
+            arp_cache[i].ip = ip;
+            arp_cache[i].valid = 1;
+            arp_cache[i].pending = 0;
+            arp_cache[i].timestamp = 0;
+            for (int j = 0; j < 6; j++)
+                arp_cache[i].mac[j] = mac[j];
+            // printf("[ARP CACHE]: learned  ip=%u.%u.%u.%u (0x%x)  mac=%x:%x:%x:%x:%x:%x\n",
+            //        ((uint8_t *)&ip)[0], ((uint8_t *)&ip)[1],
+            //        ((uint8_t *)&ip)[2], ((uint8_t *)&ip)[3],
+            //        ip,
+            //        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+            return;
+        }
+    }
+
+    printf("[ARP CACHE]: table full, evicting slot 0\n");
+    arp_cache[0].ip = ip;
+    arp_cache[0].valid = 1;
+    arp_cache[0].pending = 0;
+    arp_cache[0].timestamp = 0;
+    for (int j = 0; j < 6; j++)
+        arp_cache[0].mac[j] = mac[j];
+}
+
+void arp_cache_set_pending(uint32_t ip)
+{
+    // printf("[ARP CACHE]: set_pending for 0x%x\n", ip);
+    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
+        if (arp_cache[i].valid && arp_cache[i].ip == ip) {
+            // printf("[ARP CACHE]: slot %d already exists, marking pending\n", i);
+            arp_cache[i].pending = 1;
+            arp_cache[i].timestamp = 0;
+            return;
+        }
+    }
+
+    int slot = -1;
+    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
+        if (!arp_cache[i].valid) { slot = i; break; }
+    }
+    if (slot == -1) {
+        printf("[ARP CACHE]: table full for pending, evicting slot 0\n");
+        slot = 0;
+    }
+
+    arp_cache[slot].ip = ip;
+    arp_cache[slot].valid = 1;
+    arp_cache[slot].pending = 1;
+    arp_cache[slot].timestamp = 0;
+    for (int j = 0; j < 6; j++)
+        arp_cache[slot].mac[j] = 0;
+    // printf("[ARP CACHE]: slot %d initialized as pending for 0x%x\n", slot, ip);
+}
+
+uint8_t *arp_cache_lookup(uint32_t ip)
+{
+    for (int i = 0; i < ARP_CACHE_SIZE; i++) {
+        if (!arp_cache[i].valid) continue;
+        if (arp_cache[i].ip != ip) continue;
+
+        if (arp_cache[i].pending) {
+            arp_cache[i].timestamp++;
+            if (arp_cache[i].timestamp > 1000) {
+                // printf("[ARP CACHE]: slot %d timed out (pending too long)\n", i);
+                arp_cache[i].pending = 0;
+                arp_cache[i].valid = 0;
+                return NULL;
+            }
+            return (uint8_t *)-1;  // ARP in progress
+        }
+
+        return arp_cache[i].mac;
+    }
+    return NULL;
+}
+
+
 void arp_handle_packet(void *payload, uint16_t length)
 {
     if (length < sizeof(struct arp_packet))
@@ -23,7 +123,7 @@ void arp_handle_packet(void *payload, uint16_t length)
 
     if (ntohs(arp->operation) == ARP_OP_REPLY)
     {
-        uint8_t *ip = (uint8_t *)&arp->sender_ip;
+        // uint8_t *ip = (uint8_t *)&arp->sender_ip;
         // printf("[ARP RX]: reply from %u.%u.%u.%u (0x%x)\n",
         //        ip[0], ip[1], ip[2], ip[3], arp->sender_ip);
         return;
@@ -96,11 +196,11 @@ void arp_send_request(uint32_t target_ip)
 
     e1000_send_packet(frame, sizeof(frame));
 
-    uint8_t *tip = (uint8_t *)&target_ip;
-    uint32_t local_ip = KERNEL_STATIC_IP;
-    uint8_t *sip = (uint8_t *)&local_ip;
+    // uint8_t *tip = (uint8_t *)&target_ip;
+    // uint32_t local_ip = KERNEL_STATIC_IP;
+    // uint8_t *sip = (uint8_t *)&local_ip;
 
-            // printf("[ARP TX]: who-has %u.%u.%u.%u tell %u.%u.%u.%u\n",
-            //        tip[0], tip[1], tip[2], tip[3],
-            //        sip[0], sip[1], sip[2], sip[3]);
+    // printf("[ARP TX]: who-has %u.%u.%u.%u tell %u.%u.%u.%u\n",
+    //         tip[0], tip[1], tip[2], tip[3],
+    //         sip[0], sip[1], sip[2], sip[3]);
 }

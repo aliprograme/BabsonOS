@@ -2,7 +2,6 @@
 #define FRAMEBUFFER_H
 
 #include "stdint.h"
-#include <stdbool.h>
 struct multiboot_info;
 
 typedef struct {
@@ -26,6 +25,8 @@ void fb_putc(int x, int y, char c, uint32_t color);
 void fb_puts(const char *str, uint32_t color);
 void fb_fill(uint32_t color);
 void fb_scroll(int lines, uint32_t bg_color);
+uint32_t fb_get_width(void);
+uint32_t fb_get_height(void);
 
 framebuffer_t* fb_get(void);
 

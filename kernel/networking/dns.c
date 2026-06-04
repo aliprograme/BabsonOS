@@ -314,7 +314,7 @@ void dns_udp_handler(uint8_t  *data,
     //        len, ((uint8_t*)&src_ip)[0], ((uint8_t*)&src_ip)[1], 
     //        ((uint8_t*)&src_ip)[2], ((uint8_t*)&src_ip)[3]);
     
-    dns_hex_dump(data, len);
+    // dns_hex_dump(data, len);
 
     dns_result   = dns_parse_response(data, (int)len);
     dns_received = 1;

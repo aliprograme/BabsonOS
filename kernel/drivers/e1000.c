@@ -92,9 +92,9 @@ static void e1000_handle_interrupt(struct InterruptRegisters *regs)
     // if (icr & E1000_IMS_TXDW)
     //     printf("[E1000]: TX completion interrupt\n");
 
-    if (icr & E1000_IMS_RXT0)
+    if (icr & E1000_IMS_RXT0) // New packet received
     {
-        while (rx_ring[rx_current_idx].status & E1000_RXD_STAT_DD)
+        while (rx_ring[rx_current_idx].status & E1000_RXD_STAT_DD) // Process all received packets in the ring
         {
             uint16_t len = rx_ring[rx_current_idx].length;
             ethernet_handle_packet((void *)rx_buffers[rx_current_idx], len);
@@ -188,7 +188,7 @@ static void e1000_init_rx(void)
                         E1000_RCTL_SECRC |
                         E1000_RCTL_SZ_2048);
 
-    printf("[E1000 RX INIT]: complete  ring_phys=0x%x\n", ring_phys);
+    printf("[E1000 RX INIT]: complete  ring_phys=0x%x , ring_virt=0x%x , buf_virt_base=0x%x\n", ring_phys, ring_virt, buf_virt_base);
 }
 
 // =============================================================================
@@ -240,7 +240,7 @@ static void e1000_init_tx(void)
         (0x40 << E1000_TCTL_COLD_SHF);
     E1000_REG_WRITE(E1000_REG_TCTL, tctl);
 
-    printf("[E1000 TX INIT]: complete  ring_phys=0x%x\n", ring_phys);
+    printf("[E1000 TX INIT]: complete  ring_phys=0x%x , ring_virt=0x%x , buf_virt_base=0x%x\n", ring_phys, ring_virt, buf_virt_base);
 }
 
 // =============================================================================
@@ -277,19 +277,19 @@ static void e1000_reset(void)
 uint16_t internet_checksum(void *addr, int count)
 {
     uint32_t sum = 0;
-    uint16_t *ptr = (uint16_t *)addr;
+    uint16_t *ptr = (uint16_t *)addr; // Process data in 16-bit chunks
 
     while (count > 1)
     {
-        sum += *ptr++;
-        count -= 2;
+        sum += *ptr++; // Add 16 bits to sum and move to next
+        count -= 2; // Decrease count by 2 bytes (16 bits)
     }
-    if (count > 0)
-        sum += *(uint8_t *)ptr;
+    if (count > 0) // If there's a remaining byte, add it as well (treat as big-endian)
+        sum += *(uint8_t *)ptr; // Add the last byte (if any) to the sum
 
-    while (sum >> 16)
-        sum = (sum & 0xFFFF) + (sum >> 16);
-    return (uint16_t)(~sum);
+    while (sum >> 16) // Fold 32-bit sum to 16 bits by adding carrys back into sum
+        sum = (sum & 0xFFFF) + (sum >> 16); // Add carry back into sum (while there's still a carry) 
+    return (uint16_t)(~sum); // One's complement of the final sum
 }
 
 // =============================================================================

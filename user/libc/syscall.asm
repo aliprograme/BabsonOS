@@ -45,10 +45,22 @@ global sys_gfx_pixel
 global sys_gfx_line
 global sys_gfx_rect
 global sys_gfx_circle
+global sys_gfx_circle_filled
+global sys_gfx_rect_filled
 global sys_gfx_bmp
 global sys_gfx_text
 global sys_gfx_rect_rounded
 global sys_gfx_gradient
+
+global sys_gfx_triangle
+global sys_gfx_ellipse
+global sys_gfx_arc
+global sys_gfx_polygon
+global sys_gfx_shadow_rect
+global sys_gfx_blend_pixel
+global sys_gfx_fill_screen
+global sys_gfx_hline
+global sys_gfx_vline
 
 global sys_ping_send
 global sys_ping_recv
@@ -103,6 +115,16 @@ SYS_GFX_BMP     equ 64
 SYS_GFX_TEXT    equ 65
 SYS_GFX_RECT_ROUNDED equ 66
 SYS_GFX_GRADIENT equ 67
+
+SYS_GFX_TRIANGLE    equ 68
+SYS_GFX_ELLIPSE     equ 69
+SYS_GFX_ARC         equ 70
+SYS_GFX_POLYGON     equ 71
+SYS_GFX_SHADOW_RECT equ 72
+SYS_GFX_BLEND_PIXEL equ 73
+SYS_GFX_FILL_SCREEN equ 74
+SYS_GFX_HLINE       equ 75
+SYS_GFX_VLINE       equ 76
 
 SYS_PING_SEND  equ 39
 SYS_PING_RECV  equ 40
@@ -341,7 +363,7 @@ sys_socket:
     mov edx, [esp + 12]     ; protocol
     int 0x80
     ret
- 
+
 sys_connect:
     mov eax, SYS_CONNECT
     mov ebx, [esp + 4]      ; sockfd
@@ -349,20 +371,20 @@ sys_connect:
     mov edx, [esp + 12]     ; dst_port
     int 0x80
     ret
- 
+
 sys_bind:
     mov eax, SYS_BIND
     mov ebx, [esp + 4]      ; sockfd
     mov ecx, [esp + 8]      ; local_port
     int 0x80
     ret
- 
+
 sys_listen:
     mov eax, SYS_LISTEN
     mov ebx, [esp + 4]      ; sockfd
     int 0x80
     ret
- 
+
 sys_send:
     mov eax, SYS_SEND
     mov ebx, [esp + 4]      ; sockfd
@@ -370,7 +392,7 @@ sys_send:
     mov edx, [esp + 12]     ; length
     int 0x80
     ret
- 
+
 sys_recv:
     mov eax, SYS_RECV
     mov ebx, [esp + 4]      ; sockfd
@@ -378,7 +400,7 @@ sys_recv:
     mov edx, [esp + 12]     ; max_len
     int 0x80
     ret
- 
+
 sys_dns_resolve:
     mov eax, SYS_DNS_RESOLVE
     mov ebx, [esp + 4]      ; hostname pointer
@@ -409,10 +431,26 @@ sys_gfx_rect:
     int 0x80
     ret
 
+; ---------------- GFX RECT FILLED ----------------
+sys_gfx_rect_filled:
+    mov eax, SYS_GFX_RECT
+    lea ebx, [esp + 4]  ; Address of struct on stack {x, y, w, h, color, filled=1}
+    mov dword [ebx + 20], 1  ; Set filled = 1 (offset 20 = 5 ints * 4 bytes)
+    int 0x80
+    ret
+
 ; ---------------- GFX CIRCLE ----------------
 sys_gfx_circle:
     mov eax, SYS_GFX_CIRCLE
     lea ebx, [esp + 4]  ; Address of struct on stack {x0, y0, radius, color, filled}
+    int 0x80
+    ret
+
+; ---------------- GFX CIRCLE FILLED ----------------
+sys_gfx_circle_filled:
+    mov eax, SYS_GFX_CIRCLE
+    lea ebx, [esp + 4]  ; Address of struct on stack {x0, y0, radius, color, filled=1}
+    mov dword [ebx + 16], 1  ; Set filled = 1 (offset 16 = 4 ints * 4 bytes)
     int 0x80
     ret
 
@@ -441,6 +479,83 @@ sys_gfx_rect_rounded:
     lea ebx, [esp + 4]  ; Pointer to arg structure on stack
     int 0x80
     ret
+
+; ── sys_gfx_triangle(x0,y0,x1,y1,x2,y2, color, filled) ─────────────
+; Args are packed as a struct on the caller's stack starting at [esp+4].
+sys_gfx_triangle:
+    mov  eax, SYS_GFX_TRIANGLE
+    lea  ebx, [esp + 4]
+    int  0x80
+    ret
+
+; ── sys_gfx_ellipse(cx,cy,rx,ry, color, filled) ─────────────────────
+sys_gfx_ellipse:
+    mov  eax, SYS_GFX_ELLIPSE
+    lea  ebx, [esp + 4]
+    int  0x80
+    ret
+
+; ── sys_gfx_arc(cx,cy,r, start_deg, end_deg, thickness, color) ──────
+sys_gfx_arc:
+    mov  eax, SYS_GFX_ARC
+    lea  ebx, [esp + 4]
+    int  0x80
+    ret
+
+; ── sys_gfx_polygon(pts_ptr, n, color, filled) ──────────────────────
+; The kernel expects a struct { int n; color_t color; int filled; int pts[64]; }
+; pointed to by ebx.  The userland wrapper must BUILD that struct first
+; (see the C helper below in the header comment) then call this stub.
+sys_gfx_polygon:
+    mov  eax, SYS_GFX_POLYGON
+    lea  ebx, [esp + 4]
+    int  0x80
+    ret
+
+; ── sys_gfx_shadow_rect(x,y,w,h, shadow_off, shadow_color) ──────────
+sys_gfx_shadow_rect:
+    mov  eax, SYS_GFX_SHADOW_RECT
+    lea  ebx, [esp + 4]
+    int  0x80
+    ret
+
+; ── sys_gfx_blend_pixel(x, y, color, alpha) ─────────────────────────
+sys_gfx_blend_pixel:
+    mov  eax, SYS_GFX_BLEND_PIXEL
+    mov  ebx, [esp + 4]   ; x
+    mov  ecx, [esp + 8]   ; y
+    mov  edx, [esp + 12]  ; color
+    mov  esi, [esp + 16]  ; alpha (low byte used)
+    int  0x80
+    ret
+
+; ── sys_gfx_fill_screen(color) ──────────────────────────────────────
+sys_gfx_fill_screen:
+    mov  eax, SYS_GFX_FILL_SCREEN
+    mov  ebx, [esp + 4]   ; color
+    int  0x80
+    ret
+
+; ── sys_gfx_hline(x, y, len, color) ────────────────────────────────
+sys_gfx_hline:
+    mov  eax, SYS_GFX_HLINE
+    mov  ebx, [esp + 4]   ; x
+    mov  ecx, [esp + 8]   ; y
+    mov  edx, [esp + 12]  ; len
+    mov  esi, [esp + 16]  ; color
+    int  0x80
+    ret
+
+; ── sys_gfx_vline(x, y, len, color) ────────────────────────────────
+sys_gfx_vline:
+    mov  eax, SYS_GFX_VLINE
+    mov  ebx, [esp + 4]   ; x
+    mov  ecx, [esp + 8]   ; y
+    mov  edx, [esp + 12]  ; len
+    mov  esi, [esp + 16]  ; color
+    int  0x80
+    ret
+
 
 sys_gfx_gradient:
     mov eax, SYS_GFX_GRADIENT

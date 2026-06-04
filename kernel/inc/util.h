@@ -31,6 +31,7 @@ char *strtok(char *str, const char *delim);              /* NEW */
 char *strchr(const char *s, int c);
 char *strcat(char *dest, const char *src);
 char *strrchr(const char *s, int c);
-#define CEIL_DIV(a, b) (((a + b) - 1) / b)
+#define CEIL_DIV(a, b) (((a) + (b) - 1) / (b));
+#define FLOOR_DIV(a, b) ((a) / (b));
 
 #endif

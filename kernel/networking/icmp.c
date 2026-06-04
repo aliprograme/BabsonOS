@@ -7,8 +7,6 @@
 #include "kping.h"
 #include "timer.h"
 
-uint16_t internet_checksum(void *addr, int count);
-
 void icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
 {
     if (length < sizeof(struct icmp_packet))

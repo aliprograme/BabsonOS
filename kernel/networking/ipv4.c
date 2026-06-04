@@ -11,8 +11,6 @@
 void udp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr);
 void tcp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr);
 
-uint16_t internet_checksum(void *addr, int count);
-
 void ip_handle_packet(void *payload, uint16_t length)
 {
     if (length < sizeof(struct ip_header))
@@ -24,7 +22,7 @@ void ip_handle_packet(void *payload, uint16_t length)
     //        ip->src_ip, ip->dest_ip, ip->protocol, ntohs(ip->total_length));
 
     if (ip->dest_ip != KERNEL_STATIC_IP) {
-        printf("[IP RX]: dropped (not for us: 0x%x != 0x%x)\n", ip->dest_ip, KERNEL_STATIC_IP);
+        // printf("[IP RX]: dropped (not for us: 0x%x != 0x%x)\n", ip->dest_ip, KERNEL_STATIC_IP);
         return;
     }
 
@@ -48,9 +46,9 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
     // 1. Route Selection: Determine next hop
     uint32_t next_hop;
     if ((dst_ip & KERNEL_SUBNET_MASK) == (KERNEL_STATIC_IP & KERNEL_SUBNET_MASK)) {
-        next_hop = dst_ip;
+        next_hop = dst_ip; // Same subnet, send directly to destination
     } else {
-        next_hop = KERNEL_DEFAULT_GATEWAY;
+        next_hop = KERNEL_DEFAULT_GATEWAY; // Different subnet, send to default gateway
     }
 
     // 2. Resolve MAC

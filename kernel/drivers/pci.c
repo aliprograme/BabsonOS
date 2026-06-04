@@ -52,7 +52,6 @@ void pci_write_config_dword(uint8_t bus, uint8_t slot, uint8_t func, uint8_t off
     outPortD(PCI_CONFIG_DATA, val);
 }
 
-// ... Rest of your pci_get_vendor_id, pci_get_device_id, and pci_scan_bus stay the same!
 uint16_t pci_get_vendor_id(uint8_t bus, uint8_t slot, uint8_t func)
 {
     uint32_t reg0 = pci_read_config_dword(bus, slot, func, 0);
@@ -100,17 +99,15 @@ void pci_scan_bus(void)
 
             uint16_t device = pci_get_device_id(bus, slot, 0);
 
-            printf("Found PCI Device -> Vendor: %x", vendor);
-            printf(" | Device: %x \n", device);
+            printf("Found PCI Device -> Vendor: %x | Device: %x \n", vendor, device);
 
-            // Handle our specific target card profile
             // Handle our specific target card profile
             if (vendor == 0x8086 && device == 0x100E)
             {
                 printf(" -> [MATCH]: Intel e1000 Gigabit NIC Identified!\n");
 
                 // -------------------------------------------------------------
-                // CRITICAL FIX: Enable Memory Space & Bus Mastering
+                // Enable Memory Space & Bus Mastering
                 // -------------------------------------------------------------
                 // Offset 0x04 contains the Command Register (lower 16-bits)
                 uint32_t pci_cmd_reg = pci_read_config_dword(bus, slot, 0, 0x04);

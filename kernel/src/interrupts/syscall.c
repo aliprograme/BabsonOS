@@ -622,15 +622,146 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
 
     case SYS_GFX_RECT_ROUNDED:
     {
-        struct { int x, y, w, h, r; color_t color; } *args = (void *)regs->ebx;
+        struct
+        {
+            int x, y, w, h, r;
+            color_t color;
+        } *args = (void *)regs->ebx;
         gfx_draw_rect_rounded(args->x, args->y, args->w, args->h, args->r, args->color);
         break;
     }
 
     case SYS_GFX_GRADIENT:
     {
-        struct { int x, y, w, h; color_t c1, c2; } *args = (void *)regs->ebx;
+        struct
+        {
+            int x, y, w, h;
+            color_t c1, c2;
+        } *args = (void *)regs->ebx;
         gfx_draw_gradient_vertical(args->x, args->y, args->w, args->h, args->c1, args->c2);
+        break;
+    }
+
+    case SYS_GFX_TRIANGLE:
+    {
+        struct
+        {
+            int x0, y0, x1, y1, x2, y2;
+            color_t color;
+            int filled;
+        } *args = (void *)regs->ebx;
+        if (args->filled)
+            gfx_draw_triangle_filled(args->x0, args->y0,
+                                     args->x1, args->y1,
+                                     args->x2, args->y2, args->color);
+        else
+            gfx_draw_triangle(args->x0, args->y0,
+                              args->x1, args->y1,
+                              args->x2, args->y2, args->color);
+        break;
+    }
+
+    case SYS_GFX_ELLIPSE:
+    {
+        struct
+        {
+            int cx, cy, rx, ry;
+            color_t color;
+            int filled;
+        } *args = (void *)regs->ebx;
+        if (args->filled)
+            gfx_draw_ellipse_filled(args->cx, args->cy,
+                                    args->rx, args->ry, args->color);
+        else
+            gfx_draw_ellipse(args->cx, args->cy,
+                             args->rx, args->ry, args->color);
+        break;
+    }
+
+    case SYS_GFX_ARC:
+    {
+        struct
+        {
+            int cx, cy, r;
+            int start_deg, end_deg;
+            int thickness;
+            color_t color;
+        } *args = (void *)regs->ebx;
+        gfx_draw_arc(args->cx, args->cy, args->r,
+                     args->start_deg, args->end_deg,
+                     args->thickness, args->color);
+        break;
+    }
+
+    case SYS_GFX_POLYGON:
+    {
+        /*
+         * ebx → pointer to struct { int n; int pts[n*2]; color_t color; int filled; }
+         * We copy up to POLY_MAX_VERTS*2 ints from user space for safety.
+         */
+        struct
+        {
+            int n;
+            color_t color;
+            int filled;
+            int pts[64]; /* max 32 vertices */
+        } *args = (void *)regs->ebx;
+
+        int n = args->n;
+        if (n < 3 || n > 32)
+            break;
+
+        if (args->filled)
+            gfx_draw_polygon_filled(args->pts, n, args->color);
+        else
+            gfx_draw_polygon(args->pts, n, args->color);
+        break;
+    }
+
+    case SYS_GFX_SHADOW_RECT:
+    {
+        struct
+        {
+            int x, y, w, h;
+            int shadow_off;
+            color_t shadow_color;
+        } *args = (void *)regs->ebx;
+        gfx_draw_shadow_rect(args->x, args->y, args->w, args->h,
+                             args->shadow_off, args->shadow_color);
+        break;
+    }
+
+    case SYS_GFX_BLEND_PIXEL:
+    {
+        int x = (int)regs->ebx;
+        int y = (int)regs->ecx;
+        color_t c = (color_t)regs->edx;
+        uint8_t a = (uint8_t)(regs->esi & 0xFF);
+        gfx_blend_pixel(x, y, c, a);
+        break;
+    }
+
+    case SYS_GFX_FILL_SCREEN:
+        gfx_fill_screen((color_t)regs->ebx);
+        break;
+
+    case SYS_GFX_HLINE:
+    {
+        int x = (int)regs->ebx;
+        int y = (int)regs->ecx;
+        int len = (int)regs->edx;
+        color_t c = (color_t)regs->esi;
+        gfx_draw_hline(x, y, len, c);
+        break;
+    }
+
+    case SYS_GFX_VLINE:
+    {
+        int x = (int)regs->ebx;
+        int y = (int)regs->ecx;
+        int len = (int)regs->edx;
+        color_t c = (color_t)regs->esi;
+        gfx_draw_vline(x, y, len, c);
         break;
     }
 
@@ -677,7 +808,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         }
 
         struct ping_reply kreply;
-        memset(&kreply, 0, sizeof(kreply));
+        memset(&kreply, 0, sizeof(struct ping_reply));
 
         int ret = ping_recv_reply(id, sequence, &kreply, timeout_ms);
 

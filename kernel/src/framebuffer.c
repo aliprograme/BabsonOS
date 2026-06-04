@@ -106,12 +106,9 @@ void fb_scroll(int lines, uint32_t bg_color)
     uint32_t pixels_to_scroll = (fb.height - lines * line_height) * (fb.pitch / 4);
     uint32_t offset = (lines * line_height) * (fb.pitch / 4);
 
-    // Use a custom fast memcpy/memmove or just loop if you don't have one
-    // But since it's a higher-half kernel, we should have a libc-style memcpy
     extern void* memcpy(void* dest, const void* src, size_t n);
     memcpy(fb_ptr, fb_ptr + offset, pixels_to_scroll * 4);
 
-    // Clear the newly exposed area at the bottom
     uint32_t total_pixels = (fb.pitch / 4) * fb.height;
     for (uint32_t i = pixels_to_scroll; i < total_pixels; i++) {
         fb_ptr[i] = bg_color;
@@ -139,4 +136,14 @@ void fb_puts(const char *str, uint32_t color)
         }
         str++;
     }
+}
+
+uint32_t fb_get_width(void)
+{
+    return fb.width;
+}
+
+uint32_t fb_get_height(void)
+{
+    return fb.height;
 }

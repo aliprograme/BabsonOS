@@ -18,13 +18,9 @@
 #define MAKE_IP(a,b,c,d) \
     ((uint32_t)(((uint32_t)(d)<<24)|((uint32_t)(c)<<16)|((uint32_t)(b)<<8)|(uint32_t)(a)))
 
-// #define KERNEL_STATIC_IP       MAKE_IP(192, 168, 1, 50)   // 0xC0A80132
-// #define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)  // 0xFFFFFF00
-// #define KERNEL_DEFAULT_GATEWAY MAKE_IP(192, 168, 1, 1)    // 0xC0A80101
-
-#define KERNEL_STATIC_IP       MAKE_IP(10, 0, 2, 50)
-#define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0)
-#define KERNEL_DEFAULT_GATEWAY MAKE_IP(10, 0, 2, 1)
+#define KERNEL_STATIC_IP       MAKE_IP(10, 0, 2, 50) //0x0A000232 
+#define KERNEL_SUBNET_MASK     MAKE_IP(255, 255, 255, 0) //0xFFFFFF00
+#define KERNEL_DEFAULT_GATEWAY MAKE_IP(10, 0, 2, 1) //0x0A000201
 
 #define htons(v) ((uint16_t)((((v)&0xFF00U)>>8)|(((v)&0x00FFU)<<8)))
 #define ntohs(v) htons(v)
@@ -46,13 +42,13 @@
 // ETHERNET / ARP / IP CONSTANTS (shared)
 // =============================================================================
 
-#define ETH_TYPE_ARP   0x0806
-#define ETH_TYPE_IPV4  0x0800
-#define ARP_OP_REQUEST 1
-#define ARP_OP_REPLY   2
-#define PROTO_ICMP     1
-#define PROTO_UDP      17
-#define PROTO_TCP      6
+#define ETH_TYPE_ARP   0x0806 // ARP packet
+#define ETH_TYPE_IPV4  0x0800 // IPv4 packet
+#define ARP_OP_REQUEST 1 // ARP request
+#define ARP_OP_REPLY   2 // ARP reply
+#define PROTO_ICMP     1 // ICMP (for IPv4)
+#define PROTO_UDP      17 // UDP (for IPv4)
+#define PROTO_TCP      6 // TCP (for IPv4)
 
 // =============================================================================
 // DRIVER-GLOBAL STATE (extern — defined in e1000.c)
@@ -66,59 +62,59 @@ extern uint8_t  mac_address[6];
 // REGISTER OFFSETS
 // =============================================================================
 
-#define E1000_REG_CTRL   0x00000
-#define E1000_REG_STATUS 0x00008
-#define E1000_REG_EERD   0x00014
-#define E1000_REG_ICR    0x000C0
-#define E1000_REG_IMS    0x000D0
-#define E1000_REG_IMC    0x000D8
+#define E1000_REG_CTRL   0x00000 // Device Control
+#define E1000_REG_STATUS 0x00008 // Device Status
+#define E1000_REG_EERD   0x00014 // EEPROM Read
+#define E1000_REG_ICR    0x000C0 // Interrupt Cause Read
+#define E1000_REG_IMS    0x000D0 // Interrupt Mask Set 
+#define E1000_REG_IMC    0x000D8 // Interrupt Mask Clear
 
-#define E1000_REG_RBAL  0x02800
-#define E1000_REG_RBAH  0x02804
-#define E1000_REG_RDLEN 0x02808
-#define E1000_REG_RDH   0x02810
-#define E1000_REG_RDT   0x02818
-#define E1000_REG_RCTL  0x00100
+#define E1000_REG_RBAL  0x02800 // Receive Base Address Low
+#define E1000_REG_RBAH  0x02804 // Receive Base Address High
+#define E1000_REG_RDLEN 0x02808 // Receive Descriptor Length
+#define E1000_REG_RDH   0x02810 // Receive Descriptor Head
+#define E1000_REG_RDT   0x02818 // Receive Descriptor Tail
+#define E1000_REG_RCTL  0x00100 // Receive Control
 
-#define E1000_REG_TBAL  0x03800
-#define E1000_REG_TBAH  0x03804
-#define E1000_REG_TDLEN 0x03808
-#define E1000_REG_TDH   0x03810
-#define E1000_REG_TDT   0x03818
-#define E1000_REG_TCTL  0x00400
-#define E1000_REG_TIPG  0x00410
+#define E1000_REG_TBAL  0x03800 // Transmit Base Address Low
+#define E1000_REG_TBAH  0x03804 // Transmit Base Address High
+#define E1000_REG_TDLEN 0x03808 // Transmit Descriptor Length
+#define E1000_REG_TDH   0x03810 // Transmit Descriptor Head
+#define E1000_REG_TDT   0x03818 // Transmit Descriptor Tail
+#define E1000_REG_TCTL  0x00400 // Transmit Control
+#define E1000_REG_TIPG  0x00410 // Transmit Inter-Packet Gap
 
 // =============================================================================
 // BIT FIELDS
 // =============================================================================
 
-#define E1000_CTRL_ASDE  (1<<5)
-#define E1000_CTRL_SLU   (1<<6)
-#define E1000_CTRL_RST   (1<<26)
+#define E1000_CTRL_ASDE  (1<<5) // Auto-Speed Detection Enable
+#define E1000_CTRL_SLU   (1<<6) // Set Link Up (force link status to "up" regardless of actual state)
+#define E1000_CTRL_RST   (1<<26) // Global Device Reset
 
-#define E1000_RCTL_EN     (1<<1)
-#define E1000_RCTL_SBP    (1<<2)
-#define E1000_RCTL_BAM    (1<<15)
-#define E1000_RCTL_SZ_2048 0x00000000
-#define E1000_RCTL_SECRC  (1<<26)
+#define E1000_RCTL_EN     (1<<1) // Receiver Enable
+#define E1000_RCTL_SBP    (1<<2) // Store Bad Packets (pass them to host instead of dropping)
+#define E1000_RCTL_BAM    (1<<15) // Broadcast Accept Mode (accept packets with all-ones dest MAC)
+#define E1000_RCTL_SZ_2048 0x00000000 // Buffer size 2048 (no shift)
+#define E1000_RCTL_SECRC  (1<<26) // Strip Ethernet CRC (4 bytes) from end of received packet
 
-#define E1000_TCTL_EN   (1<<1)
-#define E1000_TCTL_PSP  (1<<3)
-#define E1000_TCTL_CT_SHIFT  4
-#define E1000_TCTL_COLD_SHF 12
+#define E1000_TCTL_EN   (1<<1) // Transmit Enable
+#define E1000_TCTL_PSP  (1<<3) // Pad Short Packets (automatically pad packets shorter than 64 bytes to 64 bytes)
+#define E1000_TCTL_CT_SHIFT  4 // Collision Threshold (number of attempts before giving up and dropping the packet)
+#define E1000_TCTL_COLD_SHF 12 // Collision Distance (for full-duplex mode, typically set to the length of the longest packet that can be sent/received in one piece)
 
-#define E1000_TXD_CMD_EOP  (1<<0)
-#define E1000_TXD_CMD_IFCS (1<<1)
-#define E1000_TXD_CMD_RS   (1<<3)
-#define E1000_TXD_STAT_DD  0x01
+#define E1000_TXD_CMD_EOP  (1<<0) // End of Packet
+#define E1000_TXD_CMD_IFCS (1<<1) // Insert FCS
+#define E1000_TXD_CMD_RS   (1<<3) // Report Status
+#define E1000_TXD_STAT_DD  0x01 // Descriptor Done
 
-#define E1000_IMS_TXDW  (1<<0)
-#define E1000_IMS_LSC   (1<<2)
-#define E1000_IMS_RXSEQ (1<<3)
-#define E1000_IMS_RXT0  (1<<7)
+#define E1000_IMS_TXDW  (1<<0) // Transmit Descriptor Written Back (a descriptor's DD bit was set by hardware, meaning the packet has been sent and the buffer can be reused)
+#define E1000_IMS_LSC   (1<<2) // Link Status Change (link went up or down)
+#define E1000_IMS_RXSEQ (1<<3) // Receiver Sequence Error (hardware detected an out-of-order packet, which can indicate a duplex mismatch or other link problem)
+#define E1000_IMS_RXT0  (1<<7) // Receiver Timer Interrupt (indicates a new packet has been received and is waiting in the RX ring)
 
-#define E1000_RXD_STAT_DD  (1<<0)
-#define E1000_RXD_STAT_EOP (1<<1)
+#define E1000_RXD_STAT_DD  (1<<0) // Descriptor Done (hardware has filled this slot with a received packet and it's ready for the driver to process)
+#define E1000_RXD_STAT_EOP (1<<1) // End of Packet (this slot contains the end of a received packet; if not set, the packet continues in the next slot(s))
 
 // =============================================================================
 // RING SIZING
@@ -146,12 +142,12 @@ struct e1000_rx_desc {
 } __attribute__((packed));
 
 struct e1000_tx_desc {
-    uint64_t buffer_addr;
+    uint64_t buffer_addr; // Physical address of the data buffer for this slot
     uint16_t length;
-    uint8_t  cso;
+    uint8_t  cso; // Checksum Offset (for TSO, not used in this driver)
     uint8_t  cmd;
     uint8_t  status;
-    uint8_t  css;
+    uint8_t  css; // Checksum Start (for TSO, not used in this driver)
     uint16_t special;
 } __attribute__((packed));
 
