@@ -616,6 +616,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         printf("  ls [path]               - List directory contents\n");
         printf("  cat <filename>          - Read text contents of a file\n");
         printf("  exec <filename>         - Execute a program\n");
+        printf("  bpm <cmd> [pkg]         - Babson Package Manager\n");
         printf("  free                    - To see memory page usage\n");
         printf("  uptime                  - See ticks since boot\n");
         printf("  ps                      - List running process\n");

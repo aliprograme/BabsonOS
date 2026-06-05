@@ -8,7 +8,7 @@ fs_node_t *fs_root = 0;
 
 // Internal structure to track directory items without bloating fs_node_t
 typedef struct {
-    fs_node_t *children[16];
+    fs_node_t *children[128];
     int child_count;
 } vfs_directory_t;
 
@@ -113,7 +113,7 @@ static int root_mkdir(fs_node_t *node, const char *name, uint32_t mode)
     vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
     if (!parent_dir) return -1;
 
-    if (parent_dir->child_count >= 16)
+    if (parent_dir->child_count >= 128)
     {
         printf("[VFS]: Cannot create directory. Maximum folder child capacity reached.\n");
         return -1;
@@ -148,7 +148,7 @@ static int root_touch(fs_node_t *node, const char *name, uint32_t mode)
     vfs_directory_t *parent_dir = (vfs_directory_t *)node->ptr;
     if (!parent_dir) return -1;
 
-    if (parent_dir->child_count >= 16)
+    if (parent_dir->child_count >= 128)
     {
         printf("[VFS]: Cannot create file. Maximum folder child capacity reached.\n");
         return -1;
@@ -227,6 +227,12 @@ int vfs_mkdir(const char *path)
         return -1;
     }
 
+    // Check if it already exists
+    if (finddir_fs(parent_node, child_name) != NULL)
+    {
+        return 0; // Success (already exists)
+    }
+
     if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->mkdir != 0)
     {
         return parent_node->mkdir(parent_node, child_name, 0777);
@@ -280,6 +286,12 @@ int vfs_touch(const char *path){
     {
         printf("[VFS]: Parent directory '%s' not found.\n", parent_path);
         return -1;
+    }
+
+    // Check if it already exists
+    if (finddir_fs(parent_node, file_name) != NULL)
+    {
+        return 0; // Success (already exists)
     }
 
     if ((parent_node->flags & 0x07) == VFS_DIRECTORY && parent_node->touch != 0)
@@ -345,7 +357,7 @@ void vfs_mount(fs_node_t *node)
 {
     if (!fs_root) return;
     vfs_directory_t *root_dir = (vfs_directory_t *)fs_root->ptr;
-    if (root_dir && root_dir->child_count < 16)
+    if (root_dir && root_dir->child_count < 128)
     {
         root_dir->children[root_dir->child_count++] = node;
     }

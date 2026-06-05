@@ -53,7 +53,7 @@ struct dns_header {
 
 // DNS question section — follows the header and the QNAME
 struct dns_question_fixed {
-    uint16_t qtype;     // 1 = A record
+    uint16_t qtype;     // 1 = A record meaning we want an IPv4 address
     uint16_t qclass;    // 1 = IN (internet)
 } __attribute__((packed));
 
@@ -62,12 +62,12 @@ struct dns_rr_fixed {
     uint16_t type;      // 1 = A
     uint16_t rclass;    // 1 = IN
     uint32_t ttl;       // seconds the answer may be cached
-    uint16_t rdlength;  // length of RDATA
+    uint16_t rdlength;  // length of RDATA technically is variable, but for A records it's always 4
 } __attribute__((packed));
 
 // DNS record types
-#define DNS_TYPE_A      1
-#define DNS_CLASS_IN    1
+#define DNS_TYPE_A      1 //ipv4 address record
+#define DNS_CLASS_IN    1 //internet class
 
 // =============================================================================
 // DNS CACHE ENTRY

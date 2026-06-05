@@ -88,6 +88,16 @@ static struct dirent *ram_readdir(fs_node_t *node, uint32_t index) {
     return NULL;
 }
 
+static int ram_mkdir(fs_node_t *node, const char *name, uint32_t mode) {
+    (void)node; (void)mode;
+    return ramdisk_create(name); // Basic flat ramdisk doesn't really support subdirs well, but let's allow "flat" creation
+}
+
+static int ram_touch(fs_node_t *node, const char *name, uint32_t mode) {
+    (void)node; (void)mode;
+    return ramdisk_create(name);
+}
+
 fs_node_t *init_ramdisk_vfs(void) {
     if (ram_root) return ram_root;
     
@@ -97,6 +107,8 @@ fs_node_t *init_ramdisk_vfs(void) {
     ram_root->flags = VFS_DIRECTORY;
     ram_root->finddir = ram_finddir;
     ram_root->readdir = ram_readdir;
+    ram_root->mkdir = ram_mkdir;
+    ram_root->touch = ram_touch;
     ram_root->close = ram_close;
     return ram_root;
 }

@@ -137,13 +137,16 @@ int exec_current_task(const char *cmdline, struct InterruptRegisters *regs) {
         entry_point = interp_info.entry;
     }
     
-    uint32_t stack_phys = pmmAllocPageFrame();
-    uint32_t stack_virt_base = 0xBFFF0000;
-    uint32_t stack_top = stack_virt_base + PAGE_SIZE; 
-    memMapPage(stack_virt_base, stack_phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+    int num_stack_pages = 16; // 64KB stack
+    uint32_t stack_virt_base = 0xC0000000 - (num_stack_pages * PAGE_SIZE);
+    for (int i = 0; i < num_stack_pages; i++) {
+        uint32_t phys = pmmAllocPageFrame();
+        memMapPage(stack_virt_base + (i * PAGE_SIZE), phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+    }
+    uint32_t stack_top = 0xC0000000; 
 
     uint32_t *ustack = (uint32_t *)stack_top;
-    char *stack_str_ptr = (char *)stack_virt_base + 0x400; 
+    char *stack_str_ptr = (char *)stack_virt_base + 0x1000; // Move strings further up
     uint32_t arg_addrs[16];
     for (int i = 0; i < argc; i++) {
         strcpy(stack_str_ptr, argv[i]);
@@ -239,11 +242,14 @@ int run_program(const char *filename) {
         entry_point = interp_info.entry;
     }
     
-    uint32_t stack_phys = pmmAllocPageFrame();
-    uint32_t stack_virt = 0xBFFFE000;
-    memMapPage(stack_virt, stack_phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+    int num_stack_pages = 16; // 64KB
+    uint32_t stack_virt_base = 0xC0000000 - (num_stack_pages * PAGE_SIZE);
+    for (int i = 0; i < num_stack_pages; i++) {
+        uint32_t phys = pmmAllocPageFrame();
+        memMapPage(stack_virt_base + (i * PAGE_SIZE), phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+    }
     
-    uint32_t *ustack = (uint32_t *)(stack_virt + 4096);
+    uint32_t *ustack = (uint32_t *)0xC0000000;
 
     // --- PUSH AUXILIARY VECTOR (Reverse order so it's read correctly) ---
     *(--ustack) = 0;             *(--ustack) = AT_NULL;
