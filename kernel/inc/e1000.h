@@ -163,6 +163,6 @@ void debug_trigger_e1000_interrupt_soft(void);
 void debug_trigger_e1000_via_nic(void);
 
 // Shared utility
-uint16_t internet_checksum(void *addr, int count);
+uint16_t internet_checksum(const void *addr, uint32_t len);
 
 #endif

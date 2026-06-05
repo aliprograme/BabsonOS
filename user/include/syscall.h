@@ -50,6 +50,8 @@
 #define SYS_PING_SEND 39
 #define SYS_PING_RECV 40
 #define SYS_KBHIT 41
+#define SYS_MMAP 42
+#define SYS_LSEEK 43
 
 /* Graphics */
 #define SYS_GFX_PIXEL 60
@@ -93,6 +95,8 @@ int sys_touch(const char *path);
 int sys_create(const char *path);
 int sys_mount(const char *source, const char *target, const char *fs);
 int sys_umount(const char *target);
+void *sys_mmap(void *addr, uint32_t length, uint32_t flags);
+int sys_lseek(int fd, int offset, int whence);
 
 /* ---------------- PROCESS ---------------- */
 int sys_exec(const char *path);

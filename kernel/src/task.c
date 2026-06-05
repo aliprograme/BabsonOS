@@ -22,6 +22,7 @@ void initScheduler(void)
     mainTask->kstack = current_esp; // Main kernel task doesn't strictly need this but good for consistency
     mainTask->isUser = 0;
     mainTask->heap_end = 0;
+    mainTask->mmap_base = 0;
     mainTask->state = 1; // Mark as RUNNING immediately for simplicity (scheduler can check this)
 
     // The main task starts in the kernel page directory
@@ -51,6 +52,7 @@ void *createTask(void (*entry_point)(void))
     newTask->pageDirectory = (uint32_t)memGetCurrentPageDir();
     newTask->isUser = 0;
     newTask->heap_end = 0;
+    newTask->mmap_base = 0;
 
     // Allocate a 4 KiB stack for the task
     uint32_t stack_alloc = (uint32_t)kmalloc(4096);
@@ -107,6 +109,7 @@ void *createUserTaskWithPageDir(
     newTask->id = nextTaskId++;
     newTask->pageDirectory = (uint32_t)pageDir;
     newTask->heap_end = 0x40000000; // Standard starting address for user heap
+    newTask->mmap_base = 0x80000000; // Start mmaps at 2GB
     newTask->isUser = 1;
     newTask->state = 1; // Mark as RUNNING immediately for simplicity (scheduler can check this)
 
@@ -328,6 +331,7 @@ int sys_fork(void *r)
     child->id = nextTaskId++;
     child->pageDirectory = (uint32_t)new_pd;
     child->heap_end = currentTask->heap_end;
+    child->mmap_base = currentTask->mmap_base;
     child->isUser = currentTask->isUser;
     child->state = 1;
 

@@ -9,24 +9,20 @@
 
 /* Global ping reply queue */
 static struct ping_reply ping_queue[MAX_PING_QUEUE];
-static int ping_queue_head = 0;
-static int ping_queue_tail = 0;
-static int ping_queue_count = 0;
-
-/* Simple checksum for ping payload validation */
-extern uint16_t internet_checksum(void *addr, int count);
+static int ping_queue_head = 0; // Points to the next slot to read (oldest)
+static int ping_queue_tail = 0; // Points to the next slot to write (newest) - always one ahead of last valid entry
+static int ping_queue_count = 0; // Number of valid entries in the queue (0 to MAX_PING_QUEUE)
 
 extern uint32_t schedule(uint32_t context);
 
 static void inline sys_yield(void) {
-    // Trigger a proper context switch via the syscall interrupt.
     // This ensures that the current registers are saved and the scheduler
     // can switch to a new task stack and address space safely.
     __asm__ volatile("int $0x80" : : "a"(15)); // SYS_YIELD
 }
-/* Inline helper for yielding CPU */
+
+// Inline helper for yielding CPU
 static inline void ping_yield(void) {
-    extern void sys_yield(void);
     sys_yield();
 }
 
@@ -39,9 +35,8 @@ void ping_init(void)
     printf("[PING]: Subsystem initialized (queue size=%d)\n", MAX_PING_QUEUE);
 }
 
-/* Called from icmp.c when we receive an ICMP Echo Reply (type 0) */
-void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len,
-                       struct ip_header *ip_hdr, uint32_t timestamp)
+//Called from icmp.c when we receive an ICMP Echo Reply (type 0)
+void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len, struct ip_header *ip_hdr, uint32_t timestamp)
 {
     if (icmp_len < sizeof(struct icmp_packet))
         return;
@@ -92,9 +87,8 @@ void ping_handle_reply(struct icmp_packet *icmp, uint16_t icmp_len,
     //        ip_hdr->src_ip, ping_queue[slot].id, ping_queue[slot].sequence, payload_len);
 }
 
-/* Send ICMP Echo Request */
-int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,
-                      const void *payload, uint16_t payload_len)
+// Send ICMP Echo Request 
+int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,const void *payload, uint16_t payload_len)
 {
     if (payload_len > PING_PAYLOAD_MAX)
         payload_len = PING_PAYLOAD_MAX;
@@ -142,7 +136,7 @@ int ping_send_request(uint32_t dst_ip, uint16_t id, uint16_t sequence,
     return ret;
 }
 
-/* Poll for reply (non-blocking) */
+// Poll for reply (non-blocking)
 int ping_poll_reply(uint16_t id)
 {
     for (int i = 0; i < MAX_PING_QUEUE; i++) {
@@ -152,9 +146,8 @@ int ping_poll_reply(uint16_t id)
     return 0;
 }
 
-/* Receive reply with timeout (blocking) */
-int ping_recv_reply(uint16_t id, uint16_t sequence, struct ping_reply *out,
-                    uint32_t timeout_ms)
+// Receive reply with timeout (blocking)
+int ping_recv_reply(uint16_t id, uint16_t sequence, struct ping_reply *out, uint32_t timeout_ms)
 {
     /* Mark sequence as used to avoid compiler warning */
     (void)sequence;

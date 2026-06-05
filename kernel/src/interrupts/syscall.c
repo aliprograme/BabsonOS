@@ -567,6 +567,47 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         break;
     }
 
+    case SYS_MMAP:
+    {
+        uint32_t addr = regs->ebx;
+        uint32_t size = regs->ecx;
+        // uint32_t flags = regs->edx; // Flags not yet used
+
+        if (addr == 0)
+        {
+            if (currentTask->mmap_base == 0)
+                currentTask->mmap_base = 0x80000000;
+            addr = currentTask->mmap_base;
+            currentTask->mmap_base += (size + 4095) & ~4095;
+        }
+
+        uint32_t start_page = addr & ~4095;
+        uint32_t end_page = (addr + size + 4095) & ~4095;
+
+        for (uint32_t p = start_page; p < end_page; p += 4096)
+        {
+            if (!memIsMapped(p))
+            {
+                uint32_t phys = pmmAllocPageFrame();
+                if (phys == 0)
+                {
+                    regs->eax = 0xFFFFFFFF;
+                    goto mmap_done;
+                }
+                memMapPage(p, phys, PAGE_FLAG_USER | PAGE_FLAG_WRITE);
+            }
+        }
+        regs->eax = addr;
+    mmap_done:
+        break;
+    }
+
+    case SYS_LSEEK:
+    {
+        regs->eax = vfs_lseek((int)regs->ebx, (int)regs->ecx, (int)regs->edx);
+        break;
+    }
+
     case SYS_HELP:
         printf("Available commands:\n");
         printf("  help                    - Display this menu\n");

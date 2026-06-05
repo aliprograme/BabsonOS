@@ -509,9 +509,31 @@ int vfs_read(int fd, uint8_t *buffer, uint32_t size)
         return -1;
 
     File *f = currentTask->fd_table[fd];
-    uint32_t bytes_read = read_fs(f->node, f->offset, size, buffer);
-    f->offset += bytes_read;
-    return bytes_read;
+    uint32_t read = read_fs(f->node, f->offset, size, buffer);
+    f->offset += read;
+    return (int)read;
+}
+
+int vfs_lseek(int fd, int offset, int whence)
+{
+    if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !currentTask->fd_table[fd])
+        return -1;
+    File *f = currentTask->fd_table[fd];
+    switch (whence)
+    {
+    case 0: // SEEK_SET
+        f->offset = offset;
+        break;
+    case 1: // SEEK_CUR
+        f->offset += offset;
+        break;
+    case 2: // SEEK_END
+        f->offset = f->node->length + offset;
+        break;
+    default:
+        return -1;
+    }
+    return (int)f->offset;
 }
 
 int vfs_write(int fd, uint8_t *buffer, uint32_t size)

@@ -40,8 +40,7 @@ void ip_handle_packet(void *payload, uint16_t length)
         printf("[IP]: unhandled protocol %u\n", ip->protocol);
 }
 
-int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
-                   const void *packet_payload, uint16_t payload_len)
+int ip_send_packet(uint32_t dst_ip, uint8_t protocol,const void *packet_payload, uint16_t payload_len)
 {
     // 1. Route Selection: Determine next hop
     uint32_t next_hop;
@@ -120,5 +119,5 @@ int ip_send_packet(uint32_t dst_ip, uint8_t protocol,
     arp_cache_set_pending(next_hop);
     arp_send_request(next_hop);
 
-    return -2;
+    return -2; // Indicate ARP resolution in progress
 }

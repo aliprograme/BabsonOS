@@ -157,6 +157,7 @@ int vfs_close_for_task(struct Task *task, int fd);
 // Reads from current offset, advances offset by bytes read
 // Returns: bytes read, -1 on error (invalid fd, not open for reading)
 int vfs_read(int fd, uint8_t *buffer, uint32_t size);
+int vfs_lseek(int fd, int offset, int whence);
 
 // vfs_write(): Writes 'size' bytes from 'buffer' to file descriptor 'fd'
 // Writes at current offset, advances offset by bytes written

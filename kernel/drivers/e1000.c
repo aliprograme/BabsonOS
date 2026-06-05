@@ -274,22 +274,24 @@ static void e1000_reset(void)
 // CHECKSUM (RFC 1071) — shared utility
 // =============================================================================
 
-uint16_t internet_checksum(void *addr, int count)
+uint16_t internet_checksum(const void *addr, uint32_t len)
 {
     uint32_t sum = 0;
-    uint16_t *ptr = (uint16_t *)addr; // Process data in 16-bit chunks
+    const uint16_t *ptr = addr;
 
-    while (count > 1)
+    while (len > 1)
     {
-        sum += *ptr++; // Add 16 bits to sum and move to next
-        count -= 2; // Decrease count by 2 bytes (16 bits)
+        sum += *ptr++;
+        len -= 2;
     }
-    if (count > 0) // If there's a remaining byte, add it as well (treat as big-endian)
-        sum += *(uint8_t *)ptr; // Add the last byte (if any) to the sum
 
-    while (sum >> 16) // Fold 32-bit sum to 16 bits by adding carrys back into sum
-        sum = (sum & 0xFFFF) + (sum >> 16); // Add carry back into sum (while there's still a carry) 
-    return (uint16_t)(~sum); // One's complement of the final sum
+    if (len)
+        sum += ((uint16_t)*(const uint8_t *)ptr) << 8;
+
+    while (sum >> 16)
+        sum = (sum & 0xFFFF) + (sum >> 16);
+
+    return (uint16_t)(~sum);
 }
 
 // =============================================================================

@@ -48,8 +48,10 @@
 
 /* Networking - ICMP Ping (new) */
 #define SYS_PING_SEND 39
-#define SYS_PING_RECV 40
-#define SYS_KBHIT 41
+#define SYS_PING_RECV  40
+#define SYS_KBHIT      41
+#define SYS_MMAP       42
+#define SYS_LSEEK      43
 
 /* Graphics */
 #define SYS_GFX_PIXEL 60

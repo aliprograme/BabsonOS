@@ -19,6 +19,7 @@ typedef struct Task {
     uint32_t state;      // Added: Task state (e.g., RUNNING, DEAD)
     uint32_t pageDirectory;
     uint32_t heap_end;   // Added: End of userland heap
+    uint32_t mmap_base;  // Added: Base for mmap allocations
     File *fd_table[MAX_FILES_PER_PROCESS];
     struct Task* next;
 } Task;

@@ -6,6 +6,7 @@
 #include "stdio.h"
 #include "kping.h"
 #include "timer.h"
+#include "kmalloc.h"
 
 void icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr)
 {
@@ -22,11 +23,10 @@ void icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr
         if (frame_size > TX_BUFFER_SIZE)
             return;
 
-        uint8_t reply[TX_BUFFER_SIZE];
+        uint8_t *reply = (uint8_t *)kmalloc(TX_BUFFER_SIZE);
         struct eth_header *rep_eth = (struct eth_header *)reply;
         struct ip_header *rep_ip = (struct ip_header *)(reply + sizeof(struct eth_header));
-        struct icmp_packet *rep_icmp = (struct icmp_packet *)((uint8_t *)rep_ip +
-                                   ((ip_hdr->version_ihl & 0x0F) * 4));
+        struct icmp_packet *rep_icmp = (struct icmp_packet *)((uint8_t *)rep_ip + ((ip_hdr->version_ihl & 0x0F) * 4));
 
         uint8_t *s = (uint8_t *)ip_hdr;
         uint8_t *d = (uint8_t *)rep_ip;
@@ -54,6 +54,7 @@ void icmp_handle_packet(void *payload, uint16_t length, struct ip_header *ip_hdr
         rep_icmp->checksum = internet_checksum(rep_icmp, icmp_len);
 
         e1000_send_packet(reply, frame_size);
+        kfree(reply);
         return;
     }
 

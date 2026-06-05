@@ -33,6 +33,8 @@ global sys_touch
 global sys_create
 global sys_mount
 global sys_umount 
+global sys_mmap
+global sys_lseek
 global sys_socket
 global sys_connect
 global sys_send
@@ -97,7 +99,9 @@ SYS_MKDIR      equ 26
 SYS_CREATE     equ 27
 SYS_MOUNT     equ 28
 SYS_UMOUNT     equ 29
-SYS_TOUCH     equ 30
+SYS_TOUCH      equ 30
+SYS_MMAP       equ 42
+SYS_LSEEK      equ 43
 SYS_SOCKET      equ 31
 SYS_CONNECT     equ 32
 SYS_SEND        equ 33
@@ -353,6 +357,22 @@ sys_mount:
 sys_umount:
     mov eax, SYS_UMOUNT
     mov ebx, [esp+4]
+    int 0x80
+    ret
+
+sys_mmap:
+    mov eax, SYS_MMAP
+    mov ebx, [esp + 4]   ; addr
+    mov ecx, [esp + 8]   ; length
+    mov edx, [esp + 12]  ; flags
+    int 0x80
+    ret
+
+sys_lseek:
+    mov eax, SYS_LSEEK
+    mov ebx, [esp + 4]
+    mov ecx, [esp + 8]
+    mov edx, [esp + 12]
     int 0x80
     ret
 

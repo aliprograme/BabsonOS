@@ -7,9 +7,7 @@
 // DNS RESOLVER  (RFC 1035)
 //
 // Sends a UDP query to a DNS server and parses the A record response.
-// Uses the kernel's existing UDP stack directly (no ksocket needed for the
-// resolver itself — it runs entirely in kernel context).
-//
+// Uses the kernel's existing UDP stack directly (no ksocket needed for the resolver itself — it runs entirely in kernel context).
 // Usage:
 //   uint32_t ip = dns_resolve("example.com");
 //   if (ip == 0) { /* failed */ }
@@ -35,7 +33,7 @@
 #define DNS_TIMEOUT_TICKS 300        // ~3 seconds at 100 Hz
 
 // =============================================================================
-// DNS WIRE STRUCTURES  (RFC 1035 §4)
+// DNS WIRE STRUCTURES  (RFC 1035)
 // =============================================================================
 
 // DNS message header — 12 bytes
@@ -49,9 +47,9 @@ struct dns_header {
 } __attribute__((packed));
 
 // DNS flag field bit positions
-#define DNS_FLAG_QR     (1 << 15)   // 0=query, 1=response
-#define DNS_FLAG_RD     (1 << 8)    // recursion desired
-#define DNS_FLAG_RA     (1 << 7)    // recursion available
+#define DNS_FLAG_QR     (1 << 15) // 0=query, 1=response
+#define DNS_FLAG_RD     (1 << 8) // recursion desired asking the server to perform recursive resolution on our behalf
+#define DNS_FLAG_RA     (1 << 7) // recursion available asking the server if it supports recursive queries
 
 // DNS question section — follows the header and the QNAME
 struct dns_question_fixed {

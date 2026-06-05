@@ -25,6 +25,32 @@ $USER_CC $CFLAGS -c user/libc/string.c -o user/build/string.o
 echo "[USER] Building malloc library..."
 $USER_CC $CFLAGS -c user/libc/malloc.c -o user/build/malloc.o
 
+echo "[USER] Building libc shared objects..."
+$USER_CC $CFLAGS -fPIC -c user/libc/stdio.c -o user/build/stdio_s.o
+$USER_CC $CFLAGS -fPIC -c user/libc/string.c -o user/build/string_s.o
+$USER_CC $CFLAGS -fPIC -c user/libc/malloc.c -o user/build/malloc_s.o
+$USER_CC $CFLAGS -fPIC -c user/libc/stdlib.c -o user/build/stdlib_s.o
+
+echo "[USER] Linking libc.so..."
+# libc.so doesn't have an entry point, it's a shared object.
+# We include syscall.o (which should ideally be PIC too)
+$USER_LD -shared -o initrd/libc.so \
+    user/build/stdio_s.o \
+    user/build/string_s.o \
+    user/build/malloc_s.o \
+    user/build/stdlib_s.o \
+    user/build/syscall.o
+
+echo "[USER] Building ld-babson..."
+$NASM -f elf32 user/libc/ld-start.asm -o user/build/ld-start.o
+$USER_CC $CFLAGS -fPIC -c user/libc/ld-babson.c -o user/build/ld-babson.o
+$USER_LD -T user/ld.linker.ld --entry ld_start -o initrd/ld-babson.so \
+    user/build/ld-start.o \
+    user/build/ld-babson.o \
+    user/build/syscall.o \
+    user/build/string_s.o \
+    user/build/stdlib_s.o
+
 echo "[USER] Building stdlib library..."
 $USER_CC $CFLAGS -c user/libc/stdlib.c -o user/build/stdlib.o
 
@@ -343,5 +369,17 @@ $USER_LD -T user/linker.ld \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
+
+# ---------------- TEST_DYNAMIC ----------------
+echo "[USER] Building TEST_DYNAMIC..."
+$USER_CC $CFLAGS -c user/programs/test_dynamic.c -o user/build/test_dynamic.o
+
+echo "[USER] Linking TEST_DYNAMIC..."
+$USER_LD -T user/linker.ld \
+    -dynamic-linker /tarfs/ld-babson.so \
+    -o initrd/test_dyn \
+    user/build/crt0.o \
+    user/build/test_dynamic.o \
+    -Linitrd -lc
     
 echo "[USER] Done."
