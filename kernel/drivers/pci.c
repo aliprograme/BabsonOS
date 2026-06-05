@@ -92,57 +92,62 @@ void pci_scan_bus(void)
     {
         for (uint8_t slot = 0; slot < 32; slot++)
         {
-            uint16_t vendor = pci_get_vendor_id(bus, slot, 0);
-
-            if (vendor == 0xFFFF)
-                continue;
-
-            uint16_t device = pci_get_device_id(bus, slot, 0);
-
-            printf("Found PCI Device -> Vendor: %x | Device: %x \n", vendor, device);
-
-            // Handle our specific target card profile
-            if (vendor == 0x8086 && device == 0x100E)
+            for (uint8_t func = 0; func < 8; func++)
             {
-                printf(" -> [MATCH]: Intel e1000 Gigabit NIC Identified!\n");
+                uint16_t vendor = pci_get_vendor_id(bus, slot, func);
 
-                // -------------------------------------------------------------
-                // Enable Memory Space & Bus Mastering
-                // -------------------------------------------------------------
-                // Offset 0x04 contains the Command Register (lower 16-bits)
-                uint32_t pci_cmd_reg = pci_read_config_dword(bus, slot, 0, 0x04);
+                if (vendor == 0xFFFF)
+                {
+                    if (func == 0) break; // If func 0 is missing, skip the whole slot
+                    continue;
+                }
 
-                // Bit 1: Memory Space Access Enable
-                // Bit 2: Bus Master Enable (Crucial for the NIC to perform DMA!)
-                pci_cmd_reg |= (1 << 1) | (1 << 2);
+                uint16_t device = pci_get_device_id(bus, slot, func);
+                uint32_t class_rev = pci_read_config_dword(bus, slot, func, 0x08);
+                uint8_t class_code = (class_rev >> 24) & 0xFF;
+                uint8_t subclass = (class_rev >> 16) & 0xFF;
 
-                pci_write_config_dword(bus, slot, 0, 0x04, pci_cmd_reg);
-                printf("    [PCI CMD]: Bus Mastering & MMIO Access bits enabled.\n");
-                // -------------------------------------------------------------
+                // printf("Found PCI Device -> Bus: %d | Slot: %d | Func: %d | Vendor: %x | Device: %x | Class: %x | Sub: %x\n", 
+                //        bus, slot, func, vendor, device, class_code, subclass);
 
-                // Fetch resource boundaries
-                uint32_t bar0 = pci_get_bar0(bus, slot, 0);
-                uint8_t irq = pci_get_interrupt_line(bus, slot, 0);
+                // Handle Intel e1000 Gigabit NIC
+                if (vendor == 0x8086 && device == 0x100E)
+                {
+                    printf("[PCI]: Found Intel e1000 Gigabit NIC\n");
 
-                // For memory-mapped spaces, bits 0-3 contain metadata flags.
-                uint32_t mem_base = bar0 & 0xFFFFFFF0;
+                    // Enable Memory Space & Bus Mastering
+                    uint32_t pci_cmd_reg = pci_read_config_dword(bus, slot, func, 0x04);
+                    pci_cmd_reg |= (1 << 1) | (1 << 2);
+                    pci_write_config_dword(bus, slot, func, 0x04, pci_cmd_reg);
 
-                printf("    [RESOURCE]: Physical MMIO Base (BAR0): 0x%x \n", mem_base);
-                printf("    [RESOURCE]: Allocated IRQ Line: %d \n", irq);
+                    uint32_t bar0 = pci_get_bar0(bus, slot, func);
+                    uint8_t irq = pci_get_interrupt_line(bus, slot, func);
+                    uint32_t mem_base = bar0 & 0xFFFFFFF0;
 
-                // Forward declaration of our driver initialization routine
-                extern void e1000_init(uint32_t phys_bar0, uint8_t irq_line);
+                    extern void e1000_init(uint32_t phys_bar0, uint8_t irq_line);
+                    e1000_init(mem_base, irq);
 
-                // Fire up the e1000 initialization pipeline!
-                e1000_init(mem_base, irq);
-                udp_init();
-                udp_bind(1234, udp_echo_service);
+                    udp_init();
+                    udp_bind(1234, udp_echo_service);
+                    tcp_init();
+                    tcp_listen(80, http_on_data, http_on_close);
+                    ksocket_init();
+                    dns_init();
+                }
+                // Handle IDE Controllers (Class 01h, Subclass 01h)
+                else if (class_code == 0x01 && subclass == 0x01)
+                {
+                    printf("[PCI]: Found IDE Controller (Vendor: %x, Device: %x)\n", vendor, device);
 
-                tcp_init();
-                tcp_listen(80, http_on_data, http_on_close);
+                    // Trigger ATA initialization
+                    extern void ata_init();
+                    ata_init();
+                }
 
-                ksocket_init();
-                dns_init();
+                // If not multi-function, don't check other functions
+                uint32_t header_type = pci_read_config_dword(bus, slot, 0, 0x0C);
+                if (func == 0 && !(header_type & 0x00800000))
+                    break;
             }
         }
     }

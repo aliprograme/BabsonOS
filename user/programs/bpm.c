@@ -247,7 +247,7 @@ static int extract_tar(const char *tarfile, const char *pkg_name) {
 }
 
 static char *mirror_host = "10.0.2.1"; 
-static int mirror_port = 80;
+static int mirror_port = 8000;
 
 static void do_install(const char *pkg) {
     printf("Installing package: %s\n", pkg);

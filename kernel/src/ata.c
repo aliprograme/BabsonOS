@@ -364,6 +364,10 @@ static void dummy_ata_irq_handler(struct InterruptRegisters *regs) {
 }
 
 void ata_init() {
+    static bool initialized = false;
+    if (initialized) return;
+    initialized = true;
+
     // printf("[ATA]: Initializing ATA controller...\n");
     
     irq_install_handler(14, dummy_ata_irq_handler);

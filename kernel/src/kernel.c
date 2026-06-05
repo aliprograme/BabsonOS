@@ -105,10 +105,9 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
         vfs_mount_to("/tarfs", init_tarfs_vfs());
     }
 
-    // 9. Hardware Controller Initialization
-    ata_init();
-    block_device_t *primary_master = ata_get_device(0);
-    if (primary_master)
+    // 9. Post-discovery Block Device Scanning (e.g. partitions on hda)
+    block_device_t *primary_master = ata_get_device();
+    if (primary_master && primary_master->total_sectors > 0)
     {
         vfs_register_block_device("hda", primary_master);
         block_scan_partitions(primary_master, "hda");
