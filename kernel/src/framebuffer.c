@@ -37,8 +37,7 @@ void fb_init(struct multiboot_info *bootInfo)
     fb.size = fb.pitch * fb.height;
     fb.size = (fb.size + 0xFFF) & ~0xFFF;
 
-    printf("[FB] phys=0x%x size=%u\n", fb.phys_addr, fb.size);
-    initialized = true;
+    printf("[FB] phys=0x%x size=%u\n", (uint32_t)fb.phys_addr, fb.size);
 }
 
 void fb_map(void)
@@ -54,6 +53,7 @@ void fb_map(void)
         );
     }
 
+    initialized = true;
     printf("[FB] framebuffer mapped at 0x%x\n", fb.virt_addr);
 }
 

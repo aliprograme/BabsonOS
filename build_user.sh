@@ -257,6 +257,21 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- CP ----------------
+echo "[USER] Building CP..."
+$USER_CC $CFLAGS -c user/programs/cp.c -o user/build/cp.o
+
+echo "[USER] Linking CP..."
+$USER_LD -T user/linker.ld \
+    -o initrd/cp \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/cp.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 # ---------------- FETCH ----------------
 echo "[USER] Building FETCH..."
 $USER_CC $CFLAGS -c user/programs/fetch.c -o user/build/fetch.o
@@ -268,6 +283,21 @@ $USER_LD -T user/linker.ld \
     user/build/syscall.o \
     user/build/stdio.o \
     user/build/fetch.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
+# ---------------- GRUB-INSTALL ----------------
+echo "[USER] Building GRUB-INSTALL..."
+$USER_CC $CFLAGS -c user/programs/grub-install.c -o user/build/grub-install.o
+
+echo "[USER] Linking GRUB-INSTALL..."
+$USER_LD -T user/linker.ld \
+    -o initrd/grub-install \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/grub-install.o \
     user/build/string.o \
     user/build/malloc.o \
     user/build/stdlib.o
