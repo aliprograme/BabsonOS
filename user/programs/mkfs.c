@@ -102,15 +102,11 @@ static void local_memcpy(void *dest, const void *src, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) d[i] = s[i];
 }
 
-// Interactive user land key reader
 static int get_menu_selection() {
     char input_buf[16];
     local_memset(input_buf, 0, 16);
-    
-    // Read keystrokes from standard input (FD 0)
     int bytes = sys_read(0, input_buf, 15);
     if (bytes <= 0) return -1;
-    
     for (int i = 0; i < bytes; i++) {
         if (input_buf[i] >= '0' && input_buf[i] <= '9') {
             return input_buf[i] - '0';
@@ -119,17 +115,14 @@ static int get_menu_selection() {
     return -1;
 }
 
-// Global data block buffer array keeps allocations safely off the user task thread stack frame
-static uint8_t fs_buffer[1024 * 7];
+static uint8_t fs_buffer[4096 * 5]; // 20KB for first 5 blocks
 
 int main(int argc, char **argv) {
-    (void)argc; (void)argv; // Avoid unused parameters warning
-
+    (void)argc; (void)argv;
     sys_print("\n============================================\n");
     sys_print("    BabsonOS Interactive Storage Formatter   \n");
     sys_print("============================================\n\n");
 
-    // 1. Interactive Partition Selection Menu
     sys_print("Select target partition to format:\n");
     sys_print("  1) /dev/hda1\n");
     sys_print("  2) /dev/hda2\n");
@@ -139,7 +132,6 @@ int main(int argc, char **argv) {
     
     int part_choice = get_menu_selection();
     const char *target_partition = "";
-
     if (part_choice == 1)      target_partition = "/dev/hda1";
     else if (part_choice == 2) target_partition = "/dev/hda2";
     else if (part_choice == 3) target_partition = "/dev/hda3";
@@ -149,7 +141,6 @@ int main(int argc, char **argv) {
         return -1;
     }
 
-    // 2. Interactive Filesystem Type Selection Menu
     sys_print("\n\nSelect filesystem layout type:\n");
     sys_print("  1) EXT2 (Native BabsonOS Filesystem Driver)\n");
     sys_print("  2) FAT32 (Legacy MS-DOS Compatibility Layer)\n");
@@ -164,7 +155,7 @@ int main(int argc, char **argv) {
     if (fs_choice == 1) {
         sys_print("\n\n[MKFS]: Preparing target logical node: ");
         sys_print(target_partition);
-        sys_print(" with EXT2...\n");
+        sys_print(" with EXT2 (4KB blocks)...\n");
 
         int fd = sys_open(target_partition, O_RDWR);
         if (fd < 0) {
@@ -174,47 +165,63 @@ int main(int argc, char **argv) {
         
         local_memset(fs_buffer, 0, sizeof(fs_buffer));
 
-        struct ext2_superblock *sb = (struct ext2_superblock *)(&fs_buffer[1024 * 1]);
-        sb->s_inodes_count = 128;               
-        sb->s_blocks_count = 5120;              
+        // Block 0: Superblock (at offset 1024 even if block size is 4096)
+        struct ext2_superblock *sb = (struct ext2_superblock *)(&fs_buffer[1024]);
+        sb->s_inodes_count = 1024;               
+        sb->s_blocks_count = 10240; // 40MB             
         sb->s_r_blocks_count = 0;
-        sb->s_free_blocks_count = 5120 - 7;     
-        sb->s_free_inodes_count = 128 - 11;     
-        sb->s_first_data_block = 1;             
-        sb->s_log_block_size = 0;               
-        sb->s_log_frag_size = 0;                
-        sb->s_blocks_per_group = 8192;          
-        sb->s_frags_per_group = 8192;
-        sb->s_inodes_per_group = 128;
+        sb->s_free_blocks_count = 10240 - 5;     
+        sb->s_free_inodes_count = 1024 - 11;     
+        sb->s_first_data_block = 0;             
+        sb->s_log_block_size = 2;               // 4096 bytes
+        sb->s_log_frag_size = 2;                
+        sb->s_blocks_per_group = 32768;          
+        sb->s_frags_per_group = 32768;
+        sb->s_inodes_per_group = 1024;
         sb->s_magic = EXT2_SUPER_MAGIC;         
         sb->s_state = EXT2_VALID_FS;
         sb->s_errors = EXT2_ERRORS_RES;
         sb->s_rev_level = 0;                    
 
-        struct ext2_group_desc *bg = (struct ext2_group_desc *)(&fs_buffer[1024 * 2]);
-        bg->bg_block_bitmap = 3;                
-        bg->bg_inode_bitmap = 4;                
-        bg->bg_inode_table = 5;                 
+        // Block 0: Group Descriptor follows Superblock in block 0 if block size > 1024
+        // But standard says it's in the block AFTER the superblock block.
+        // For 4096 block size, SB is in Block 0 (offset 1024).
+        // BGDT starts at Block 1 (offset 4096).
+        
+        struct ext2_group_desc *bg = (struct ext2_group_desc *)(&fs_buffer[4096 * 1]);
+        bg->bg_block_bitmap = 2;                
+        bg->bg_inode_bitmap = 3;                
+        bg->bg_inode_table = 4;                 
         bg->bg_free_blocks_count = sb->s_free_blocks_count;
         bg->bg_free_inodes_count = sb->s_free_inodes_count;
         bg->bg_used_dirs_count = 1;             
 
-        fs_buffer[1024 * 3 + 0] = 0x7F;
+        // Block 2: Block Allocation Bitmap
+        fs_buffer[4096 * 2 + 0] = 0x3F; // Blocks 0-5 used
 
-        fs_buffer[1024 * 4 + 0] = 0xFF;
-        fs_buffer[1024 * 4 + 1] = 0x07;
+        // Block 3: Inode Allocation Bitmap
+        fs_buffer[4096 * 3 + 0] = 0xFF;
+        fs_buffer[4096 * 3 + 1] = 0x07;
 
-        struct ext2_inode *inode_table = (struct ext2_inode *)(&fs_buffer[1024 * 5]);
+        // Block 4: Inode Table
+        struct ext2_inode *inode_table = (struct ext2_inode *)(&fs_buffer[4096 * 4]);
         struct ext2_inode *root_inode = &inode_table[1]; 
         
         root_inode->i_mode = EXT2_S_IFDIR | EXT2_S_IRWXU | EXT2_S_IRWXG | EXT2_S_IRWXO; 
         root_inode->i_uid = 0;                  
-        root_inode->i_size = 1024;              
+        root_inode->i_size = 4096;              
         root_inode->i_links_count = 2;          
-        root_inode->i_blocks = 2;               
-        root_inode->i_block[0] = 6;             
+        root_inode->i_blocks = 8;               
+        root_inode->i_block[0] = 5;             
 
-        uint8_t *dir_block = &fs_buffer[1024 * 6];
+        // Block 5: Root Directory (will write separately)
+        
+        sys_print("[MKFS]: Committing file system structures to disk target...\n");
+        sys_write(fd, fs_buffer, 4096 * 5);
+
+        // Write Block 5 (Root Dir)
+        local_memset(fs_buffer, 0, 4096);
+        uint8_t *dir_block = fs_buffer;
         uint32_t dir_offset = 0;
 
         struct ext2_dir_entry *dot = (struct ext2_dir_entry *)(dir_block + dir_offset);
@@ -227,20 +234,14 @@ int main(int argc, char **argv) {
 
         struct ext2_dir_entry *dotdot = (struct ext2_dir_entry *)(dir_block + dir_offset);
         dotdot->inode = 2;                      
-        dotdot->rec_len = 1024 - 12;            
+        dotdot->rec_len = 4096 - 12;            
         dotdot->name_len = 2;
         dotdot->file_type = 2;
         dotdot->name[0] = '.';
         dotdot->name[1] = '.';
-
-        sys_print("[MKFS]: Committing file system structures to disk target...\n");
-        int total_written = sys_write(fd, fs_buffer, sizeof(fs_buffer));
+        
+        sys_write(fd, fs_buffer, 4096);
         sys_close(fd);
-
-        if (total_written != sizeof(fs_buffer)) {
-            sys_print("[MKFS ERROR]: Partition footprint sync integrity compromised!\n");
-            return -1;
-        }
 
         sys_print("[SUCCESS]: EXT2 file system compiled and written out cleanly.\n");
     } else if (fs_choice == 2) {
@@ -259,7 +260,6 @@ int main(int argc, char **argv) {
 
         // FAT32 BPB
         sector[0] = 0xEB; sector[1] = 0x3C; sector[2] = 0x90; 
-        local_memset(&sector[3], ' ', 8);
         local_memcpy(&sector[3], "MSDOS5.0", 8);
         
         *(uint16_t*)&sector[11] = 512;  
@@ -284,11 +284,9 @@ int main(int argc, char **argv) {
 
         sys_write(fd, sector, 512);
 
-        // Write Backup Boot Sector at Sector 6
         sys_lseek(fd, 6 * 512, 0);
         sys_write(fd, sector, 512);
 
-        // Initialize FAT1 and FAT2
         local_memset(sector, 0, 512);
         *(uint32_t*)&sector[0] = 0x0FFFFFF8; 
         *(uint32_t*)&sector[4] = 0x0FFFFFFF; 
@@ -297,7 +295,6 @@ int main(int argc, char **argv) {
         sys_print("[MKFS]: Initializing FAT tables...\n");
         sys_lseek(fd, 32 * 512, 0); 
         sys_write(fd, sector, 512);
-        
         sys_lseek(fd, (32 + 512) * 512, 0);
         sys_write(fd, sector, 512);
 

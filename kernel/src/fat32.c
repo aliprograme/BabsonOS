@@ -114,6 +114,18 @@ static struct dirent *fat32_vfs_readdir(fs_node_t *node, uint32_t index) {
 
 static fs_node_t *fat32_create_vfs_node(fat32_fs_t *fs, uint32_t first_cluster, const char *name, uint32_t flags, uint32_t size);
 
+static int fat32_stricmp(const char *a, const char *b) {
+    while (*a && *b) {
+        char ca = (*a >= 'a' && *a <= 'z') ? *a - 'a' + 'A' : *a;
+        char cb = (*b >= 'a' && *b <= 'z') ? *b - 'a' + 'A' : *b;
+        if (ca != cb) return ca - cb;
+        a++; b++;
+    }
+    char ca = (*a >= 'a' && *a <= 'z') ? *a - 'a' + 'A' : *a;
+    char cb = (*b >= 'a' && *b <= 'z') ? *b - 'a' + 'A' : *b;
+    return ca - cb;
+}
+
 static fs_node_t *fat32_vfs_finddir(fs_node_t *node, char *name) {
     fat32_vfs_node_t *fnode = (fat32_vfs_node_t*)node->ptr;
     fat32_fs_t *fs = fnode->fs;
@@ -145,7 +157,7 @@ static fs_node_t *fat32_vfs_finddir(fs_node_t *node, char *name) {
             }
             entry_name[p] = '\0';
 
-            if (strcmp(entry_name, name) == 0) {
+            if (fat32_stricmp(entry_name, name) == 0) {
                 uint32_t child_cluster = (entry->cluster_high << 16) | entry->cluster_low;
                 uint32_t child_flags = (entry->attr & FAT_ATTR_DIRECTORY) ? VFS_DIRECTORY : VFS_FILE;
                 fs_node_t *child = fat32_create_vfs_node(fs, child_cluster, entry_name, child_flags, entry->size);

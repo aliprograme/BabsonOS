@@ -6,6 +6,23 @@
 
 fs_node_t *fs_root = 0;
 
+typedef struct {
+    char path[256];
+    fs_node_t *node;
+} vfs_mount_point_t;
+
+static vfs_mount_point_t mount_registry[16];
+static int mount_count = 0;
+
+static fs_node_t *check_mount_registry(const char *path) {
+    for (int i = 0; i < mount_count; i++) {
+        if (strcmp(mount_registry[i].path, path) == 0) {
+            return mount_registry[i].node;
+        }
+    }
+    return NULL;
+}
+
 // Internal structure to track directory items without bloating fs_node_t
 typedef struct {
     fs_node_t *children[128];
@@ -347,6 +364,13 @@ int vfs_mount_to(const char *target_path, fs_node_t *fs_root_node)
     // 3. Mark it as a mount point and link the EXT2 root node to it
     target_node->flags |= VFS_MOUNTPOINT;
     target_node->mount  = fs_root_node;
+    
+    // 4. Register in persistent registry
+    if (mount_count < 16) {
+        strcpy(mount_registry[mount_count].path, target_path);
+        mount_registry[mount_count].node = fs_root_node;
+        mount_count++;
+    }
 
     // printf("[VFS]: Successfully grafted filesystem onto '%s'\n", target_path);
     return 0;
@@ -418,6 +442,9 @@ fs_node_t *vfs_lookup(const char *path)
 
     fs_node_t *current = fs_root;
     char buffer[256];
+    char current_path[256];
+    strcpy(current_path, "/");
+
     uint32_t path_len = strlen(path);
     if (path_len >= 256)
         return NULL;
@@ -433,12 +460,19 @@ fs_node_t *vfs_lookup(const char *path)
 
         if (*token != '\0')
         {
+            if (strcmp(current_path, "/") != 0) strcat(current_path, "/");
+            strcat(current_path, token);
+
             fs_node_t *next_node = finddir_fs(current, token);
             if (!next_node)
                 return NULL;
 
-            /* IF this node is a mountpoint, switch root */
-            if ((next_node->flags & VFS_MOUNTPOINT) &&
+            /* Check registry for persistent mount points */
+            fs_node_t *mounted = check_mount_registry(current_path);
+            if (mounted) {
+                next_node = mounted;
+            }
+            else if ((next_node->flags & VFS_MOUNTPOINT) &&
                 next_node->mount)
             {
                 // printf("DEBUG: this is a mount point = %s \n", token);

@@ -32,8 +32,8 @@ int main(int argc, char **argv) {
     }
 
     const char *device = argv[1];
-    const char *boot_img_path = "/tarfs/boot/grub/boot.img";
-    const char *core_img_path = "/tarfs/boot/grub/core.img";
+    const char *boot_img_path = "/tarfs/boot.img";
+    const char *core_img_path = "/tarfs/core.img";
 
     // 1. Read boot.img (Stage 1)
     int fd_boot = sys_open(boot_img_path, O_RDONLY);
