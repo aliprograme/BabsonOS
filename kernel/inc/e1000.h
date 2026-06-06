@@ -125,7 +125,7 @@ extern uint8_t  mac_address[6];
 
 #define RX_BUFFER_SIZE     2048
 #define TX_BUFFER_SIZE     2048
-#define RX_BUF_PAGE_STRIDE 0x1000
+#define RX_BUF_PAGE_STRIDE 0x1000 // 4KB, the size of a memory page; this is the required spacing between the physical addresses of consecutive RX buffers in the ring (the hardware will ignore the low 12 bits of the address when fetching buffers, so they must be spaced at least 4096 bytes apart to avoid aliasing)
 #define TX_BUF_PAGE_STRIDE 0x1000
 
 // =============================================================================

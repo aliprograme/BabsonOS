@@ -107,13 +107,13 @@ static void tcp_transmit(struct tcp_socket *sock, uint8_t flags, uint32_t seq, u
     tcp->checksum = 0;
 
     // MSS option in SYN / SYN-ACK
-    if (with_mss)
+    if (with_mss) // Only include MSS option in SYN or SYN-ACK segments
     {
-        uint8_t *opt = (uint8_t *)tcp + 20;
-        opt[0] = 2;
-        opt[1] = 4;
-        opt[2] = (TCP_MSS >> 8) & 0xFF;
-        opt[3] = TCP_MSS & 0xFF;
+        uint8_t *opt = (uint8_t *)tcp + 20; // options start immediately after the 20-byte header
+        opt[0] = 2; // MSS option kind 
+        opt[1] = 4; // MSS option length
+        opt[2] = (TCP_MSS >> 8) & 0xFF; // MSS value high byte
+        opt[3] = TCP_MSS & 0xFF; // MSS value low byte
     }
 
     if (data && data_len > 0)
@@ -239,71 +239,6 @@ int tcp_listen(uint16_t local_port, tcp_on_data_t on_data, tcp_on_close_t on_clo
 // PUBLIC API — SEND
 // =============================================================================
 
-// int tcp_send(int sock_id, const void *data, uint16_t len)
-// {
-//     if (sock_id < 0 || sock_id >= TCP_MAX_SOCKETS)
-//         return -1;
-
-//     struct tcp_socket *s = &sockets[sock_id];
-
-//     if (s->state != TCP_ESTABLISHED)
-//     {
-//         return -1;
-//     }
-
-//     // Check if there's space in the TX buffer
-//     if (len > TCP_BUF_SIZE - s->tx_len)
-//     {
-//         printf("[TCP]: TX buffer full on socket %d (tx_len=%u, requested=%u)\n", 
-//                sock_id, s->tx_len, len);
-//         return -1;
-//     }
-
-//     // Copy data into TX buffer
-//     memcpy(s->tx_buf + s->tx_len, data, len);
-//     s->tx_len += len;
-
-//     // Try to send as much as possible now
-//     while (s->tx_len > 0)
-//     {
-//         uint32_t in_flight = s->snd_nxt - s->snd_una;
-//         uint32_t window = s->snd_wnd > in_flight ? s->snd_wnd - in_flight : 0;
-        
-//         if (window == 0)
-//             break;  // Can't send more, wait for ACK to open window
-
-//         uint16_t send_len = s->tx_len;
-//         if (send_len > window)
-//             send_len = (uint16_t)window;
-//         if (send_len > TCP_MSS)
-//             send_len = TCP_MSS;
-
-//         tcp_transmit(s,
-//                      TCP_FLAG_ACK | TCP_FLAG_PSH,
-//                      s->snd_nxt,
-//                      s->rcv_nxt,
-//                      s->tx_buf,      // ← BUG: always sends from start of buffer!
-//                      send_len,
-//                      0);
-
-//         s->snd_nxt += send_len;
-        
-//         // *** CRITICAL FIX: Remove sent bytes from front of buffer ***
-//         uint16_t remaining = s->tx_len - send_len;
-//         for (uint16_t i = 0; i < remaining; i++)
-//             s->tx_buf[i] = s->tx_buf[i + send_len];
-//         s->tx_len = remaining;
-
-//         if (s->retransmit_timer == 0)
-//         {
-//             s->retransmit_timer = TCP_RETRANSMIT_TICKS;
-//             s->retransmit_count = 0;
-//         }
-//     }
-
-//     return (int)len;
-// }
-
 int tcp_send(int sock_id, const void *data, uint16_t len)
 {
     if (sock_id < 0 || sock_id >= TCP_MAX_SOCKETS)
@@ -381,15 +316,7 @@ void tcp_close(int sock_id)
     }
 }
 
-// =============================================================================
-// PART 2 — ADD tcp_connect() and tcp_get_state() TO tcp.c
-// =============================================================================
-
-int tcp_connect(uint32_t dst_ip,
-                uint16_t src_port,
-                uint16_t dst_port,
-                tcp_on_data_t on_data,
-                tcp_on_close_t on_close)
+int tcp_connect(uint32_t dst_ip,uint16_t src_port,uint16_t dst_port,tcp_on_data_t on_data,tcp_on_close_t on_close)
 {
     struct tcp_socket *s = tcp_alloc_socket();
     if (!s)
@@ -450,16 +377,12 @@ tcp_state_t tcp_get_state(int tcp_sock_id)
 // destination IP address.
 // =============================================================================
 
-static void tcp_process(struct tcp_socket *s,
-                        struct tcp_header *tcp,
-                        uint8_t *data,
-                        uint16_t data_len,
-                        uint32_t src_ip) // ← added parameter
+static void tcp_process(struct tcp_socket *s,struct tcp_header *tcp,uint8_t *data,uint16_t data_len,uint32_t src_ip)
 {
     int sock_id = tcp_socket_id(s);
     uint8_t flags = tcp->flags;
-    uint32_t seg_seq = ntohl(tcp->seq_num);
-    uint32_t seg_ack = ntohl(tcp->ack_num);
+    uint32_t seg_seq = ntohl(tcp->seq_num); // sequence number of the first data byte in this segment
+    uint32_t seg_ack = ntohl(tcp->ack_num); // if ACK flag set: next seq number the sender expects
 
     // ------------------------------------------------------------------
     // LISTEN: only accept a clean SYN
@@ -482,21 +405,20 @@ static void tcp_process(struct tcp_socket *s,
         conn->local_port = s->local_port;
         conn->remote_port = ntohs(tcp->src_port);
 
-        // *** FIX: set remote_ip NOW, before tcp_transmit uses it ***
         conn->remote_ip = src_ip;
 
         conn->iss = tcp_next_isn();
-        conn->snd_una = conn->iss;
-        conn->snd_nxt = conn->iss + 1;
-        conn->snd_wnd = ntohs(tcp->window);
-        conn->rcv_nxt = seg_seq + 1;
-        conn->rcv_wnd = TCP_WINDOW_SIZE;
-        conn->state = TCP_SYN_RCVD;
+        conn->snd_una = conn->iss; // oldest unacknowledged sequence number
+        conn->snd_nxt = conn->iss + 1; // next sequence number to send (SYN consumes one sequence number)
+        conn->snd_wnd = ntohs(tcp->window); // remote's receive window (from SYN)
+        conn->rcv_nxt = seg_seq + 1; // next expected incoming sequence number (SYN consumes one sequence number)
+        conn->rcv_wnd = TCP_WINDOW_SIZE; // our receive window (advertised to remote)
+        conn->state = TCP_SYN_RCVD; // received SYN, sent SYN-ACK, waiting for ACK
 
         // SYN-ACK now has correct dest IP
         tcp_transmit(conn,
                      TCP_FLAG_SYN | TCP_FLAG_ACK,
-                     conn->iss,
+                     conn->iss, 
                      conn->rcv_nxt,
                      0, 0, 1);
 

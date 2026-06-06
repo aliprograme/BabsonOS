@@ -92,30 +92,27 @@ void pci_scan_bus(void)
     {
         for (uint8_t slot = 0; slot < 32; slot++)
         {
-            for (uint8_t func = 0; func < 8; func++)
+            uint32_t header_type_reg = pci_read_config_dword(bus, slot, 0, 0x0C);
+            if (header_type_reg == 0xFFFFFFFF) continue;
+
+            uint8_t header_type = (header_type_reg >> 16) & 0xFF;
+            int num_funcs = (header_type & 0x80) ? 8 : 1;
+
+            for (uint8_t func = 0; func < num_funcs; func++)
             {
                 uint16_t vendor = pci_get_vendor_id(bus, slot, func);
-
-                if (vendor == 0xFFFF)
-                {
-                    if (func == 0) break; // If func 0 is missing, skip the whole slot
-                    continue;
-                }
+                if (vendor == 0xFFFF) continue;
 
                 uint16_t device = pci_get_device_id(bus, slot, func);
                 uint32_t class_rev = pci_read_config_dword(bus, slot, func, 0x08);
                 uint8_t class_code = (class_rev >> 24) & 0xFF;
                 uint8_t subclass = (class_rev >> 16) & 0xFF;
 
-                // printf("Found PCI Device -> Bus: %d | Slot: %d | Func: %d | Vendor: %x | Device: %x | Class: %x | Sub: %x\n", 
-                //        bus, slot, func, vendor, device, class_code, subclass);
-
                 // Handle Intel e1000 Gigabit NIC
                 if (vendor == 0x8086 && device == 0x100E)
                 {
                     printf("[PCI]: Found Intel e1000 Gigabit NIC\n");
 
-                    // Enable Memory Space & Bus Mastering
                     uint32_t pci_cmd_reg = pci_read_config_dword(bus, slot, func, 0x04);
                     pci_cmd_reg |= (1 << 1) | (1 << 2);
                     pci_write_config_dword(bus, slot, func, 0x04, pci_cmd_reg);
@@ -126,28 +123,14 @@ void pci_scan_bus(void)
 
                     extern void e1000_init(uint32_t phys_bar0, uint8_t irq_line);
                     e1000_init(mem_base, irq);
-
-                    udp_init();
-                    udp_bind(1234, udp_echo_service);
-                    tcp_init();
-                    tcp_listen(80, http_on_data, http_on_close);
-                    ksocket_init();
-                    dns_init();
                 }
                 // Handle IDE Controllers (Class 01h, Subclass 01h)
                 else if (class_code == 0x01 && subclass == 0x01)
                 {
                     printf("[PCI]: Found IDE Controller (Vendor: %x, Device: %x)\n", vendor, device);
-
-                    // Trigger ATA initialization
                     extern void ata_init();
                     ata_init();
                 }
-
-                // If not multi-function, don't check other functions
-                uint32_t header_type = pci_read_config_dword(bus, slot, 0, 0x0C);
-                if (func == 0 && !(header_type & 0x00800000))
-                    break;
             }
         }
     }

@@ -418,7 +418,7 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         break;
 
         // =============================================================================
-        // NETWORKING SYSCALLS — WITH USER↔KERNEL COPY BOUND CHECKING
+        // NETWORKING SYSCALLS — WITH USER↔KERNEL COPY BOUND CHECKING.
         // =============================================================================
 
     case SYS_SOCKET:

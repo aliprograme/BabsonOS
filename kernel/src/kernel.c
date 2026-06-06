@@ -88,6 +88,24 @@ void kernel_main(uint32_t magic, struct multiboot_info *bootInfo)
     initScheduler();
     pci_scan_bus();
 
+    // 5.5 Network Stack Initialization (Post-PCI)
+    extern void udp_init(void);
+    extern void udp_bind(uint16_t port, void *handler);
+    extern void udp_echo_service(void *data, uint16_t len, uint32_t src_ip, uint16_t src_port);
+    extern void tcp_init(void);
+    extern void tcp_listen(uint16_t port, void *on_data, void *on_close);
+    extern void http_on_data(int sock, uint8_t *data, uint32_t len);
+    extern void http_on_close(int sock);
+    extern void ksocket_init(void);
+    extern void dns_init(void);
+
+    udp_init();
+    udp_bind(1234, udp_echo_service);
+    tcp_init();
+    tcp_listen(80, http_on_data, http_on_close);
+    ksocket_init();
+    dns_init();
+
     // 6. Virtual File System Layer Framing
     vfs_init();
     init_dev_vfs();

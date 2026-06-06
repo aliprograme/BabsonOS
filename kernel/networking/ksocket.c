@@ -6,7 +6,7 @@
 #include "stdio.h"
 
 // =============================================================================
-// SOCKET TABLE
+// SOCKET TABLE.
 // =============================================================================
 
 static ksocket_t ksockets[KSOCKET_MAX];
@@ -51,9 +51,7 @@ static void inline sys_yield(void) {
 
 // Generic on_data callback — find the ksocket that owns this tcp connection
 // and push the received bytes into its ring buffer.
-static void ksock_tcp_on_data(int tcp_sock_id,
-                               const uint8_t *data,
-                               uint16_t len)
+static void ksock_tcp_on_data(int tcp_sock_id,const uint8_t *data,uint16_t len)
 {
     int ksock_id = ksocket_find_by_tcp(tcp_sock_id);
     if (ksock_id < 0) {
@@ -81,10 +79,7 @@ static void ksock_tcp_on_close(int tcp_sock_id)
 // Pushes payload bytes into the ksocket's ring buffer.
 // =============================================================================
 
-static void ksock_udp_on_data(uint8_t  *data,
-                               uint16_t  len,
-                               uint16_t  src_port,
-                               uint32_t  src_ip)
+static void ksock_udp_on_data(uint8_t *data,uint16_t len,uint16_t  src_port,uint32_t  src_ip)
 {
     // Find the ksocket bound to the destination port.
     // The UDP layer doesn't pass dst_port to us here, but we can find it
@@ -193,9 +188,7 @@ int ksocket_listen(int ksock_id)
     }
 
     // Register with the TCP engine.
-    int tcp_id = tcp_listen(s->local_port,
-                             ksock_tcp_on_data,
-                             ksock_tcp_on_close);
+    int tcp_id = tcp_listen(s->local_port,ksock_tcp_on_data,ksock_tcp_on_close);
     if (tcp_id < 0) {
         printf("[KSOCK]: tcp_listen failed for port %u\n", s->local_port);
         return -1;
@@ -247,9 +240,7 @@ int ksocket_connect(int ksock_id, uint32_t dst_ip, uint16_t dst_port)
 
     // Ask the TCP engine to open an active connection.
     // tcp_connect() sends SYN and returns the tcp_sock_id.
-    int tcp_id = tcp_connect(dst_ip, s->local_port, dst_port,
-                              ksock_tcp_on_data,
-                              ksock_tcp_on_close);
+    int tcp_id = tcp_connect(dst_ip, s->local_port, dst_port,ksock_tcp_on_data,ksock_tcp_on_close);
     if (tcp_id < 0) {
         printf("[KSOCK]: tcp_connect failed\n");
         s->state = KSOCK_CREATED;

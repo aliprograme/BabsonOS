@@ -2,7 +2,8 @@ ENTRY(ld_start)
 
 SECTIONS
 {
-    . = 0x10000000;
+    /* Anchor at 0x0 to ensure relative offsets in PT_LOAD segments */
+    . = 0x0;
 
     .text : ALIGN(4K)
     {

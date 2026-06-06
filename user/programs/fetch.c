@@ -17,10 +17,10 @@ int main(int argc, char **argv)
         sys_exit();
     }
  
-    // Print resolved IP
+    // Print resolved IP.
     char ipstr[20];
     unsigned char *b = (unsigned char *)&ip;
-    // ip is in wire byte order (little-endian uint32): b[0]=first octet
+    // ip is in wire byte order (little-endian uint32): b[0]=first octet.
     itoa(b[0], ipstr, 10); sys_print(ipstr); sys_print(".");
     itoa(b[1], ipstr, 10); sys_print(ipstr); sys_print(".");
     itoa(b[2], ipstr, 10); sys_print(ipstr); sys_print(".");

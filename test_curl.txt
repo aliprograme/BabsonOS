@@ -1,0 +1,185 @@
+# 1. Basic GET
+> curl http://example.com
+
+# 2. Save to file  
+> curl -o page.html http://example.com
+
+# 3. Silent
+> curl -s http://example.com
+
+# 4. HEAD only
+> curl -I http://example.com
+
+# 5. POST with data
+> curl -X POST -d "key=value" http://httpbin.org/post
+
+# 6. Local IP (no DNS)
+> curl http://192.168.1.126
+
+# 7. With custom header
+> curl -H "X-Custom: test" http://example.com
+
+# Pretty-print HTML (readable output)
+> curl -p http://example.com
+
+# Download with progress bar
+> curl -# -o bigfile.zip http://example.com/large.zip
+
+# Save with remote filename
+> curl -O http://example.com/image.png   # saves as /image.png
+
+# Custom user-agent
+> curl -A "Mozilla/5.0" http://example.com
+
+# POST with data
+> curl -X POST -d "username=admin&pass=secret" http://httpbin.org/post
+
+# Follow redirects silently
+> curl -sL http://bit.ly/xyz
+
+# Resume partial download (if server supports it)
+> curl -C 1024 -o file.zip http://example.com/file.zip
+
+# HEAD with verbose
+> curl -v -I http://example.com
+
+# Small files
+> curl -# -o 1MB.zip http://speedtest.tele2.net/1MB.zip
+> curl -# -o 10MB.zip http://speedtest.tele2.net/10MB.zip
+
+# Larger files
+> curl -# -o 100MB.zip http://speedtest.tele2.net/100MB.zip
+> curl -# -o 1GB.zip http://speedtest.tele2.net/1GB.zip
+
+# With silent mode
+> curl -s -o test.zip http://speedtest.tele2.net/1MB.zip
+
+# Test GET
+> curl -o get.json http://httpbin.org/get
+
+# Test POST with data
+> curl -X POST -d "name=babson" -o post.json http://httpbin.org/post
+
+# Test custom headers
+> curl -H "X-Custom: test" -o headers.json http://httpbin.org/headers
+
+# Test user-agent
+> curl -A "Mozilla/5.0" -o ua.json http://httpbin.org/user-agent
+
+# Test redirects (3 redirects by default)
+> curl -L -o redirect.html http://httpbin.org/redirect/3
+
+# Test 404 error
+> curl http://httpbin.org/status/404
+
+# PNG image
+> curl -o image.png http://httpbin.org/image/png
+
+# JPEG image
+> curl -o image.jpg http://httpbin.org/image/jpeg
+
+# WebP image
+> curl -o image.webp http://httpbin.org/image/webp
+
+> curl -o echo.json https://postman-echo.com/get
+
+> curl -p http://neverssl.com
+
+> curl http://icanhazip.com
+
+> curl http://wttr.in/New+York
+> curl http://wttr.in/London?format=3
+
+> curl -o ip.json http://ipinfo.io/json
+
+# List available files (if you had ls/dir support)
+# Just try these known paths:
+> curl -# -o 1MB.zip http://speedtest.tele2.net/1MB.zip
+> curl -# -o 10MB.zip http://speedtest.tele2.net/10MB.zip
+> curl -# -o 100MB.zip http://speedtest.tele2.net/100MB.zip
+
+> curl -# -o small.mp4 http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4
+
+# 1. Quick connectivity test
+> curl http://neverssl.com
+
+# 2. Download small file with progress
+> curl -# -o test1.zip http://speedtest.tele2.net/1MB.zip
+
+# 3. Download and pretty print
+> curl -p http://neverssl.com
+
+# 4. POST test
+> curl -X POST -d "foo=bar" -o post_result.json http://httpbin.org/post
+
+# 5. Follow redirects
+> curl -L -o redirect_test.html http://httpbin.org/redirect/3
+
+# 6. Custom headers
+> curl -H "X-Test: BabsonOS" -o headers.json http://httpbin.org/headers
+
+# 7. Image download
+> curl -o test.png http://httpbin.org/image/png
+
+# 8. Silent download large file
+> curl -s -# -o 10mb.zip http://speedtest.tele2.net/10MB.zip
+
+# 9. Get public IP
+> curl http://icanhazip.com
+
+# 10. Weather (fun demo)
+> curl http://wttr.in/London
+
+
+
+
+
+
+
+# server.py - Run on your host (192.168.1.126 or whatever)
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import os
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path[1:] or "index.html"
+        
+        # Create test files if they don't exist
+        if path == "1mb.bin" and not os.path.exists("1mb.bin"):
+            with open("1mb.bin", "wb") as f:
+                f.write(os.urandom(1024*1024))
+        
+        if path == "10mb.bin" and not os.path.exists("10mb.bin"):
+            with open("10mb.bin", "wb") as f:
+                f.write(os.urandom(10*1024*1024))
+        
+        # Serve files
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Length", len(data))
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.wfile.write(data)
+        except FileNotFoundError:
+            self.send_response(404)
+            self.end_headers()
+            self.wfile.write(b"Not found")
+    
+    def do_POST(self):
+        length = int(self.headers.get('Content-Length', 0))
+        body = self.rfile.read(length)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Received: " + body)
+
+HTTPServer(('0.0.0.0', 8080), Handler).serve_forever()
+
+
+
+
+> curl -# -o 1mb.bin http://192.168.1.126:8080/1mb.bin
+> curl -X POST -d "test=data" http://192.168.1.126:8080/
+

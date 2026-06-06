@@ -6,33 +6,33 @@
 
 // ELF structures (32-bit)
 typedef struct {
-    uint8_t  magic[4];
-    uint8_t  bits;
-    uint8_t  endian;
-    uint8_t  hdr_version;
-    uint8_t  osabi;
-    uint8_t  pad[8];
-    uint16_t type;
-    uint16_t machine;
-    uint32_t version;
-    uint32_t entry;
-    uint32_t phoff;
-    uint32_t shoff;
-    uint32_t flags;
-    uint16_t ehsize;
-    uint16_t phentsize;
-    uint16_t phnum;
+    uint8_t  magic[4]; // 0x7F 'E' 'L' 'F'
+    uint8_t  bits;    // 1 = 32-bit, 2 = 64-bit (we only support 32-bit)
+    uint8_t  endian;  // 1 = little endian, 2 = big endian (we only support little endian)
+    uint8_t  hdr_version; // ELF header version (should be 1)
+    uint8_t  osabi; // OS ABI (0 = System V, 3 = Linux)
+    uint8_t  pad[8]; // Padding to make the header 16 bytes
+    uint16_t type; // 2 = executable file
+    uint16_t machine; // 3 = x86
+    uint32_t version; // ELF version (should be 1)
+    uint32_t entry; // Entry point virtual address
+    uint32_t phoff; // Program header table file offset
+    uint32_t shoff; // Section header table file offset (not used by us)
+    uint32_t flags; // Processor-specific flags (not used by us)
+    uint16_t ehsize; // ELF header size (should be 52 for 32-bit)
+    uint16_t phentsize; // Program header entry size (should be 32 for 32-bit)
+    uint16_t phnum; // Number of program header entries
 } __attribute__((packed)) Elf32_Ehdr;
 
 typedef struct {
-    uint32_t type;
-    uint32_t offset;
-    uint32_t vaddr;
-    uint32_t paddr;
-    uint32_t filesz;
-    uint32_t memsz;
-    uint32_t flags;
-    uint32_t align;
+    uint32_t type; // Segment type (PT_LOAD, PT_INTERP, etc.)
+    uint32_t offset; // Offset of the segment in the file
+    uint32_t vaddr; // Virtual address to load the segment into
+    uint32_t paddr; // Physical address (ignored by us)
+    uint32_t filesz; // Size of the segment in the file
+    uint32_t memsz; // Size of the segment in memory (can be larger than filesz if it needs zero-initialized data)
+    uint32_t flags; // Segment flags (read/write/execute)
+    uint32_t align; // Alignment (ignored by us, we will page-align segments ourselves)
 } __attribute__((packed)) Elf32_Phdr;
 
 #define PT_NULL    0
@@ -102,8 +102,8 @@ typedef struct {
 
 typedef struct {
     uint32_t entry;
-    uint32_t phdr_addr;
-    uint16_t phnum;
+    uint32_t phdr_addr; // For AT_PHDR auxiliary vector entry 
+    uint16_t phnum; // For AT_PHNUM auxiliary vector entry
     uint16_t phentsize;
     char interp[256];
     uint32_t base_addr;

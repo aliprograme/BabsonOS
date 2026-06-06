@@ -143,9 +143,7 @@ static int dns_decode_name(const uint8_t *packet,int packet_len,int offset,char 
 // Returns the total packet length.
 // =============================================================================
 
-static int dns_build_query(uint16_t txid, const char *hostname,
-                            uint8_t    *buf,
-                            int         buf_max)
+static int dns_build_query(uint16_t txid, const char *hostname,uint8_t *buf,int buf_max)
 {
     if (buf_max < 512) return -1;
 
@@ -290,10 +288,7 @@ static uint32_t dns_parse_response(const uint8_t *packet, int len)
     return 0;
 }
 
-void dns_udp_handler(uint8_t  *data,
-                     uint16_t  len,
-                     uint16_t  src_port,
-                     uint32_t  src_ip)
+void dns_udp_handler(uint8_t  *data,uint16_t  len,uint16_t  src_port,uint32_t  src_ip)
 {
     (void)src_port;
     (void)src_ip;

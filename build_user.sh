@@ -13,27 +13,24 @@ mkdir -p initrd
 echo "[USER] Building CRT..."
 $NASM -f elf32 user/crt/crt0.asm -o user/build/crt0.o
 
-echo "[USER] Building libc..."
+echo "[USER] Building libc assembler routines..."
+# Note: Assembly wrapper files with basic traps are position independent by nature
 $NASM -f elf32 user/libc/syscall.asm -o user/build/syscall.o
 
-echo "[USER] Building stdio library..."
+echo "[USER] Building libc static objects..."
 $USER_CC $CFLAGS -c user/libc/stdio.c -o user/build/stdio.o
-
-echo "[USER] Building string library..."
 $USER_CC $CFLAGS -c user/libc/string.c -o user/build/string.o
-
-echo "[USER] Building malloc library..."
 $USER_CC $CFLAGS -c user/libc/malloc.c -o user/build/malloc.o
+$USER_CC $CFLAGS -c user/libc/stdlib.c -o user/build/stdlib.o
 
-echo "[USER] Building libc shared objects..."
+echo "[USER] Building libc dynamic shared objects..."
 $USER_CC $CFLAGS -fPIC -c user/libc/stdio.c -o user/build/stdio_s.o
 $USER_CC $CFLAGS -fPIC -c user/libc/string.c -o user/build/string_s.o
 $USER_CC $CFLAGS -fPIC -c user/libc/malloc.c -o user/build/malloc_s.o
 $USER_CC $CFLAGS -fPIC -c user/libc/stdlib.c -o user/build/stdlib_s.o
 
 echo "[USER] Linking libc.so..."
-# libc.so doesn't have an entry point, it's a shared object.
-# We include syscall.o (which should ideally be PIC too)
+# We add syscall.o here so libc.so internal files (malloc, stdio) can resolve their system traps
 $USER_LD -shared -o initrd/libc.so \
     user/build/stdio_s.o \
     user/build/string_s.o \
@@ -44,16 +41,11 @@ $USER_LD -shared -o initrd/libc.so \
 echo "[USER] Building ld-babson..."
 $NASM -f elf32 user/libc/ld-start.asm -o user/build/ld-start.o
 $USER_CC $CFLAGS -fPIC -c user/libc/ld-babson.c -o user/build/ld-babson.o
+
+# Keeping ld-babson isolated and pure
 $USER_LD -T user/ld.linker.ld --entry ld_start -o initrd/ld-babson.so \
     user/build/ld-start.o \
-    user/build/ld-babson.o \
-    user/build/syscall.o \
-    user/build/string_s.o \
-    user/build/stdlib_s.o
-
-echo "[USER] Building stdlib library..."
-$USER_CC $CFLAGS -c user/libc/stdlib.c -o user/build/stdlib.o
-
+    user/build/ld-babson.o
 
 # ---------------- INIT ----------------
 echo "[USER] Building INIT..."
@@ -145,11 +137,11 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
-# ---------------- CAT ----------------
+# ---------------- ECHO ----------------
 echo "[USER] Building echo..."
 $USER_CC $CFLAGS -c user/programs/echo.c -o user/build/echo.o
 
-echo "[USER] Linking CAT..."
+echo "[USER] Linking echo..."
 $USER_LD -T user/linker.ld \
     -o initrd/echo \
     user/build/crt0.o \
@@ -179,7 +171,7 @@ $USER_LD -T user/linker.ld \
 echo "[USER] Building TEST..."
 $USER_CC $CFLAGS -c user/programs/test.c -o user/build/test.o
 
-echo "[USER] Linking GREP..."
+echo "[USER] Linking TEST..."
 $USER_LD -T user/linker.ld \
     -o initrd/test \
     user/build/crt0.o \
@@ -191,7 +183,7 @@ $USER_LD -T user/linker.ld \
     user/build/stdlib.o
 
 # ---------------- MOUNT ----------------
-echo "[USER] Building TEST..."
+echo "[USER] Building MOUNT..."
 $USER_CC $CFLAGS -c user/programs/mount.c -o user/build/mount.o
 
 echo "[USER] Linking MOUNT..."
@@ -205,11 +197,11 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
-# ---------------- MOUNT ----------------
+# ---------------- MKDIR ----------------
 echo "[USER] Building MKDIR..."
 $USER_CC $CFLAGS -c user/programs/mkdir.c -o user/build/mkdir.o
 
-echo "[USER] Linking MOUNT..."
+echo "[USER] Linking MKDIR..."
 $USER_LD -T user/linker.ld \
     -o initrd/mkdir \
     user/build/crt0.o \
@@ -224,7 +216,7 @@ $USER_LD -T user/linker.ld \
 echo "[USER] Building TOUCH..."
 $USER_CC $CFLAGS -c user/programs/touch.c -o user/build/touch.o
 
-echo "[USER] Linking MOUNT..."
+echo "[USER] Linking TOUCH..."
 $USER_LD -T user/linker.ld \
     -o initrd/touch \
     user/build/crt0.o \
@@ -239,7 +231,7 @@ $USER_LD -T user/linker.ld \
 echo "[USER] Building FDISK..."
 $USER_CC $CFLAGS -c user/programs/fdisk.c -o user/build/fdisk.o
 
-echo "[USER] Linking MOUNT..."
+echo "[USER] Linking FDISK..."
 $USER_LD -T user/linker.ld \
     -o initrd/fdisk \
     user/build/crt0.o \
@@ -254,7 +246,7 @@ $USER_LD -T user/linker.ld \
 echo "[USER] Building MKFS..."
 $USER_CC $CFLAGS -c user/programs/mkfs.c -o user/build/mkfs.o
 
-echo "[USER] Linking MOUNT..."
+echo "[USER] Linking MKFS..."
 $USER_LD -T user/linker.ld \
     -o initrd/mkfs \
     user/build/crt0.o \
@@ -295,11 +287,11 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
-# ---------------- PING ----------------
+# ---------------- TEST_PRINTF ----------------
 echo "[USER] Building TESTP..."
 $USER_CC $CFLAGS -c user/programs/test_printf.c -o user/build/test_printf.o
 
-echo "[USER] Linking PING..."
+echo "[USER] Linking TESTP..."
 $USER_LD -T user/linker.ld \
     -o initrd/tpf \
     user/build/crt0.o \
@@ -314,7 +306,7 @@ $USER_LD -T user/linker.ld \
 echo "[USER] Building DESKTOP..."
 $USER_CC $CFLAGS -c user/programs/desktop.c -o user/build/desktop.o
 
-echo "[USER] Linking PING..."
+echo "[USER] Linking DESKTOP..."
 $USER_LD -T user/linker.ld \
     -o initrd/desktop \
     user/build/crt0.o \
@@ -390,10 +382,12 @@ echo "[USER] Building TEST_DYNAMIC..."
 $USER_CC $CFLAGS -c user/programs/test_dynamic.c -o user/build/test_dynamic.o
 
 echo "[USER] Linking TEST_DYNAMIC..."
-$USER_LD -T user/linker.ld \
-    -dynamic-linker /tarfs/ld-babson.so \
+# We explicitly include user/build/syscall.o here so that crt0.o's direct
+# reference to sys_exit is satisfied at static-link time.
+$USER_LD -dynamic-linker /tarfs/ld-babson.so \
     -o initrd/test_dyn \
     user/build/crt0.o \
+    user/build/syscall.o \
     user/build/test_dynamic.o \
     -Linitrd -lc
     
