@@ -46,7 +46,7 @@ exec.o \
 rtc.o \
 vfs.o dev.o syscall.o \
 pipe.o ramdisk.o keyboard_buffer.o \
-ata.o block.o ext2.o ext2_vfs.o \
+ata.o block.o ext2.o ext2_vfs.o fat32.o \
 sys_mount.o mbr.o pci.o e1000.o \
 udp.o tcp.o ksocket.o dns.o \
 ethernet.o arp.o ipv4.o icmp.o \
@@ -101,6 +101,7 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/block.c -o block.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2.c -o ext2.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/ext2_vfs.c -o ext2_vfs.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/fat32.c -o fat32.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/sys_mount.c -o sys_mount.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/mbr.c -o mbr.o
 	$(CC) $(CFLAGS) -c $(DRIVERS_DIR)/pci.c -o pci.o

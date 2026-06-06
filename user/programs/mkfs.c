@@ -8,6 +8,7 @@ extern int sys_write(int fd, const void* buf, int size);
 extern int sys_read(int fd, char* buf, int size);
 extern int sys_close(int fd);
 extern void sys_print(const char* str);
+extern int sys_lseek(int fd, int offset, int whence);
 
 // --- EXT2 Configuration Constants ---
 #define EXT2_SUPER_MAGIC 0xEF53
@@ -95,6 +96,12 @@ static void local_memset(void *dest, uint8_t val, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) d[i] = val;
 }
 
+static void local_memcpy(void *dest, const void *src, uint32_t count) {
+    uint8_t *d = (uint8_t *)dest;
+    const uint8_t *s = (const uint8_t *)src;
+    for (uint32_t i = 0; i < count; i++) d[i] = s[i];
+}
+
 // Interactive user land key reader
 static int get_menu_selection() {
     char input_buf[16];
@@ -145,111 +152,157 @@ int main(int argc, char **argv) {
     // 2. Interactive Filesystem Type Selection Menu
     sys_print("\n\nSelect filesystem layout type:\n");
     sys_print("  1) EXT2 (Native BabsonOS Filesystem Driver)\n");
-    sys_print("  2) FAT16 (Legacy MS-DOS Compatibility Layer)\n");
+    sys_print("  2) FAT32 (Legacy MS-DOS Compatibility Layer)\n");
     sys_print("Choose option (1-2): ");
 
     int fs_choice = get_menu_selection();
-    if (fs_choice == 2) {
-        sys_print("\n[MKFS ERROR]: FAT16 compiler module is planned for a future update!\n");
-        sys_print("Please run mkfs again and choose option 1 (EXT2) to format this node.\n");
-        return -1;
-    } else if (fs_choice != 1) {
+    if (fs_choice != 1 && fs_choice != 2) {
         sys_print("\n[MKFS ERROR]: Invalid filesystem selection profile.\n");
         return -1;
     }
 
-    sys_print("\n\n[MKFS]: Preparing target logical node: ");
-    sys_print(target_partition);
-    sys_print(" with EXT2...\n");
+    if (fs_choice == 1) {
+        sys_print("\n\n[MKFS]: Preparing target logical node: ");
+        sys_print(target_partition);
+        sys_print(" with EXT2...\n");
 
-    // Open target block device node
-    int fd = sys_open(target_partition, O_RDWR);
-    if (fd < 0) {
-        sys_print("[MKFS ERROR]: Failed to establish channel to partition target.\n");
-        return -1;
+        int fd = sys_open(target_partition, O_RDWR);
+        if (fd < 0) {
+            sys_print("[MKFS ERROR]: Failed to establish channel to partition target.\n");
+            return -1;
+        }
+        
+        local_memset(fs_buffer, 0, sizeof(fs_buffer));
+
+        struct ext2_superblock *sb = (struct ext2_superblock *)(&fs_buffer[1024 * 1]);
+        sb->s_inodes_count = 128;               
+        sb->s_blocks_count = 5120;              
+        sb->s_r_blocks_count = 0;
+        sb->s_free_blocks_count = 5120 - 7;     
+        sb->s_free_inodes_count = 128 - 11;     
+        sb->s_first_data_block = 1;             
+        sb->s_log_block_size = 0;               
+        sb->s_log_frag_size = 0;                
+        sb->s_blocks_per_group = 8192;          
+        sb->s_frags_per_group = 8192;
+        sb->s_inodes_per_group = 128;
+        sb->s_magic = EXT2_SUPER_MAGIC;         
+        sb->s_state = EXT2_VALID_FS;
+        sb->s_errors = EXT2_ERRORS_RES;
+        sb->s_rev_level = 0;                    
+
+        struct ext2_group_desc *bg = (struct ext2_group_desc *)(&fs_buffer[1024 * 2]);
+        bg->bg_block_bitmap = 3;                
+        bg->bg_inode_bitmap = 4;                
+        bg->bg_inode_table = 5;                 
+        bg->bg_free_blocks_count = sb->s_free_blocks_count;
+        bg->bg_free_inodes_count = sb->s_free_inodes_count;
+        bg->bg_used_dirs_count = 1;             
+
+        fs_buffer[1024 * 3 + 0] = 0x7F;
+
+        fs_buffer[1024 * 4 + 0] = 0xFF;
+        fs_buffer[1024 * 4 + 1] = 0x07;
+
+        struct ext2_inode *inode_table = (struct ext2_inode *)(&fs_buffer[1024 * 5]);
+        struct ext2_inode *root_inode = &inode_table[1]; 
+        
+        root_inode->i_mode = EXT2_S_IFDIR | EXT2_S_IRWXU | EXT2_S_IRWXG | EXT2_S_IRWXO; 
+        root_inode->i_uid = 0;                  
+        root_inode->i_size = 1024;              
+        root_inode->i_links_count = 2;          
+        root_inode->i_blocks = 2;               
+        root_inode->i_block[0] = 6;             
+
+        uint8_t *dir_block = &fs_buffer[1024 * 6];
+        uint32_t dir_offset = 0;
+
+        struct ext2_dir_entry *dot = (struct ext2_dir_entry *)(dir_block + dir_offset);
+        dot->inode = 2;                         
+        dot->rec_len = 12;                      
+        dot->name_len = 1;
+        dot->file_type = 2;                     
+        dot->name[0] = '.';
+        dir_offset += dot->rec_len;
+
+        struct ext2_dir_entry *dotdot = (struct ext2_dir_entry *)(dir_block + dir_offset);
+        dotdot->inode = 2;                      
+        dotdot->rec_len = 1024 - 12;            
+        dotdot->name_len = 2;
+        dotdot->file_type = 2;
+        dotdot->name[0] = '.';
+        dotdot->name[1] = '.';
+
+        sys_print("[MKFS]: Committing file system structures to disk target...\n");
+        int total_written = sys_write(fd, fs_buffer, sizeof(fs_buffer));
+        sys_close(fd);
+
+        if (total_written != sizeof(fs_buffer)) {
+            sys_print("[MKFS ERROR]: Partition footprint sync integrity compromised!\n");
+            return -1;
+        }
+
+        sys_print("[SUCCESS]: EXT2 file system compiled and written out cleanly.\n");
+    } else if (fs_choice == 2) {
+        sys_print("\n\n[MKFS]: Preparing target logical node: ");
+        sys_print(target_partition);
+        sys_print(" with FAT32...\n");
+
+        int fd = sys_open(target_partition, O_RDWR);
+        if (fd < 0) {
+            sys_print("[MKFS ERROR]: Failed to establish channel to partition target.\n");
+            return -1;
+        }
+
+        uint8_t sector[512];
+        local_memset(sector, 0, 512);
+
+        // FAT32 BPB
+        sector[0] = 0xEB; sector[1] = 0x3C; sector[2] = 0x90; 
+        local_memset(&sector[3], ' ', 8);
+        local_memcpy(&sector[3], "MSDOS5.0", 8);
+        
+        *(uint16_t*)&sector[11] = 512;  
+        sector[13] = 1;                
+        *(uint16_t*)&sector[14] = 32;   
+        sector[16] = 2;                
+        *(uint16_t*)&sector[17] = 0;    
+        *(uint16_t*)&sector[19] = 0;    
+        sector[21] = 0xF8;             
+        *(uint16_t*)&sector[22] = 0;    
+        *(uint32_t*)&sector[32] = 65536; 
+        
+        *(uint32_t*)&sector[36] = 512;  
+        *(uint32_t*)&sector[44] = 2;    
+        *(uint16_t*)&sector[48] = 1;    
+        *(uint16_t*)&sector[50] = 6;    
+        sector[66] = 0x29;             
+        *(uint32_t*)&sector[67] = 0x12345678; 
+        local_memcpy(&sector[71], "NO NAME    ", 11);
+        local_memcpy(&sector[82], "FAT32   ", 8);
+        sector[510] = 0x55; sector[511] = 0xAA;
+
+        sys_write(fd, sector, 512);
+
+        // Write Backup Boot Sector at Sector 6
+        sys_lseek(fd, 6 * 512, 0);
+        sys_write(fd, sector, 512);
+
+        // Initialize FAT1 and FAT2
+        local_memset(sector, 0, 512);
+        *(uint32_t*)&sector[0] = 0x0FFFFFF8; 
+        *(uint32_t*)&sector[4] = 0x0FFFFFFF; 
+        *(uint32_t*)&sector[8] = 0x0FFFFFFF; 
+
+        sys_print("[MKFS]: Initializing FAT tables...\n");
+        sys_lseek(fd, 32 * 512, 0); 
+        sys_write(fd, sector, 512);
+        
+        sys_lseek(fd, (32 + 512) * 512, 0);
+        sys_write(fd, sector, 512);
+
+        sys_close(fd);
+        sys_print("[SUCCESS]: FAT32 file system compiled and written out cleanly.\n");
     }
-    
-    local_memset(fs_buffer, 0, sizeof(fs_buffer));
-
-    // Block 0: Left entirely blank (Bootstrap padding sector cushion)
-
-    // Block 1: Configure Superblock parameters
-    struct ext2_superblock *sb = (struct ext2_superblock *)(&fs_buffer[1024 * 1]);
-    sb->s_inodes_count = 128;               
-    sb->s_blocks_count = 5120;              // Allocation ceiling matches default 5MB bounds
-    sb->s_r_blocks_count = 0;
-    sb->s_free_blocks_count = 5120 - 7;     
-    sb->s_free_inodes_count = 128 - 11;     
-    sb->s_first_data_block = 1;             
-    sb->s_log_block_size = 0;               
-    sb->s_log_frag_size = 0;                
-    sb->s_blocks_per_group = 8192;          
-    sb->s_frags_per_group = 8192;
-    sb->s_inodes_per_group = 128;
-    sb->s_magic = EXT2_SUPER_MAGIC;         
-    sb->s_state = EXT2_VALID_FS;
-    sb->s_errors = EXT2_ERRORS_RES;
-    sb->s_rev_level = 0;                    
-
-    // Block 2: Configure Group 0 Descriptor Table Entry
-    struct ext2_group_desc *bg = (struct ext2_group_desc *)(&fs_buffer[1024 * 2]);
-    bg->bg_block_bitmap = 3;                
-    bg->bg_inode_bitmap = 4;                
-    bg->bg_inode_table = 5;                 
-    bg->bg_free_blocks_count = sb->s_free_blocks_count;
-    bg->bg_free_inodes_count = sb->s_free_inodes_count;
-    bg->bg_used_dirs_count = 1;             
-
-    // Block 3: Block Allocation Bitmap (Consuming blocks 0 through 6)
-    fs_buffer[1024 * 3 + 0] = 0x7F;
-
-    // Block 4: Inode Allocation Bitmap (Mark first 11 systemic inodes used)
-    fs_buffer[1024 * 4 + 0] = 0xFF;
-    fs_buffer[1024 * 4 + 1] = 0x07;
-
-    // Block 5: Populate Inode Table Entries
-    struct ext2_inode *inode_table = (struct ext2_inode *)(&fs_buffer[1024 * 5]);
-    struct ext2_inode *root_inode = &inode_table[1]; // Slot 1 inside table maps to Inode #2
-    
-    root_inode->i_mode = EXT2_S_IFDIR | EXT2_S_IRWXU | EXT2_S_IRWXG | EXT2_S_IRWXO; 
-    root_inode->i_uid = 0;                  
-    root_inode->i_size = 1024;              
-    root_inode->i_links_count = 2;          
-    root_inode->i_blocks = 2;               
-    root_inode->i_block[0] = 6;             
-
-    // Block 6: Populate Root Directory Directory Entries Block
-    uint8_t *dir_block = &fs_buffer[1024 * 6];
-    uint32_t dir_offset = 0;
-
-    // Build "." Directory Entry
-    struct ext2_dir_entry *dot = (struct ext2_dir_entry *)(dir_block + dir_offset);
-    dot->inode = 2;                         
-    dot->rec_len = 12;                      
-    dot->name_len = 1;
-    dot->file_type = 2;                     
-    dot->name[0] = '.';
-    dir_offset += dot->rec_len;
-
-    // Build ".." Directory Entry
-    struct ext2_dir_entry *dotdot = (struct ext2_dir_entry *)(dir_block + dir_offset);
-    dotdot->inode = 2;                      
-    dotdot->rec_len = 1024 - 12;            
-    dotdot->name_len = 2;
-    dotdot->file_type = 2;
-    dotdot->name[0] = '.';
-    dotdot->name[1] = '.';
-
-    // 3. Flush entire assembled structure map cleanly down to selected disk target
-    sys_print("[MKFS]: Committing file system structures to disk target...\n");
-    int total_written = sys_write(fd, fs_buffer, sizeof(fs_buffer));
-    sys_close(fd);
-
-    if (total_written != sizeof(fs_buffer)) {
-        sys_print("[MKFS ERROR]: Partition footprint sync integrity compromised!\n");
-        return -1;
-    }
-
-    sys_print("[SUCCESS]: EXT2 file system compiled and written out cleanly.\n");
     return 0;
 }

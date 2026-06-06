@@ -2,6 +2,7 @@
 #include "vfs.h"
 #include "block.h"
 #include "ext2.h"
+#include "fat32.h"
 #include "stdio.h"
 #include "util.h"
 
@@ -45,6 +46,25 @@ int sys_mount_handler(char *source, char *target, char *fstype)
         }
 
         printf("mount: ext2 successfully mounted at %s\n", target);
+        return 0;
+    }
+    else if (strcmp(fstype, "fat32") == 0)
+    {
+        fs_node_t *fat32_root = fat32_mount(dev);
+        if (!fat32_root)
+        {
+            printf("mount: fat32 partition parsing failed\n");
+            return -1;
+        }
+
+        int status = vfs_mount_to(target, fat32_root);
+        if (status < 0)
+        {
+            printf("mount: dynamic graft execution failed targeting '%s'\n", target);
+            return -1;
+        }
+
+        printf("mount: fat32 successfully mounted at %s\n", target);
         return 0;
     }
 
