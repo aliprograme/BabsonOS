@@ -261,17 +261,148 @@ static uint32_t fat32_vfs_write(fs_node_t *node, uint32_t offset, uint32_t size,
     return bytes_written;
 }
 
+static char fat32_toupper(char c) {
+    if (c >= 'a' && c <= 'z') return c - 'a' + 'A';
+    return c;
+}
+
+static void fat32_format_filename(const char *name, uint8_t *out_name, uint8_t *out_ext) {
+    memset(out_name, ' ', 8);
+    memset(out_ext, ' ', 3);
+    int i = 0;
+    while (name[i] && name[i] != '.' && i < 8) {
+        out_name[i] = fat32_toupper(name[i]);
+        i++;
+    }
+    while (name[i] && name[i] != '.') i++;
+
+    if (name[i] == '.') {
+        i++;
+        int j = 0;
+        while (name[i] && j < 3) {
+            out_ext[j] = fat32_toupper(name[i]);
+            i++;
+            j++;
+        }
+    }
+}
+
+static void fat32_set_cluster_entry(fat32_fs_t *fs, uint32_t cluster, uint32_t value) {
+    uint32_t fat_offset = cluster * 4;
+    uint32_t fat_sector = fs->fat_sector + (fat_offset / 512);
+    uint32_t ent_offset = fat_offset % 512;
+
+    uint8_t buffer[512];
+    block_read(fs->dev, fat_sector, 1, buffer);
+    *(uint32_t*)&buffer[ent_offset] = value & 0x0FFFFFFF;
+    block_write(fs->dev, fat_sector, 1, buffer);
+    if (fs->bpb.num_fats > 1) {
+        block_write(fs->dev, fat_sector + fs->bpb.fat_size_32, 1, buffer);
+    }
+}
+
+static int fat32_add_dirent(fat32_fs_t *fs, uint32_t dir_cluster, const char *name, uint32_t first_cluster, uint8_t attr, uint32_t size) {
+    uint8_t out_name[8];
+    uint8_t out_ext[3];
+    fat32_format_filename(name, out_name, out_ext);
+
+    uint32_t cluster = dir_cluster;
+    uint32_t cluster_size = fs->sectors_per_cluster * 512;
+    uint8_t *cluster_buf = kmalloc(cluster_size);
+
+    while (cluster < 0x0FFFFFF8) {
+        if (!block_read(fs->dev, fat32_cluster_to_sector(fs, cluster), fs->sectors_per_cluster, cluster_buf)) break;
+
+        for (uint32_t i = 0; i < cluster_size; i += 32) {
+            fat_dir_entry_t *entry = (fat_dir_entry_t*)&cluster_buf[i];
+            if (entry->name[0] == 0x00 || entry->name[0] == 0xE5) {
+                memcpy(entry->name, out_name, 8);
+                memcpy(entry->ext, out_ext, 3);
+                entry->attr = attr;
+                entry->cluster_high = (first_cluster >> 16) & 0xFFFF;
+                entry->cluster_low = first_cluster & 0xFFFF;
+                entry->size = size;
+                block_write(fs->dev, fat32_cluster_to_sector(fs, cluster), fs->sectors_per_cluster, cluster_buf);
+                kfree(cluster_buf);
+                return 0;
+            }
+        }
+        
+        uint32_t next = fat32_get_next_cluster(fs, cluster);
+        if (next >= 0x0FFFFFF8) {
+            next = fat32_alloc_cluster(fs);
+            if (next >= 0x0FFFFFF8) break;
+            
+            fat32_set_cluster_entry(fs, cluster, next);
+            
+            cluster = next;
+            memset(cluster_buf, 0, cluster_size);
+            block_write(fs->dev, fat32_cluster_to_sector(fs, cluster), fs->sectors_per_cluster, cluster_buf);
+        } else {
+            cluster = next;
+        }
+    }
+
+    kfree(cluster_buf);
+    return -1;
+}
+
+static int fat32_vfs_mkdir(fs_node_t *node, const char *name, uint32_t mode) {
+    (void)mode;
+    fat32_vfs_node_t *fnode = (fat32_vfs_node_t*)node->ptr;
+    fat32_fs_t *fs = fnode->fs;
+
+    uint32_t new_cluster = fat32_alloc_cluster(fs);
+    if (new_cluster >= 0x0FFFFFF8) return -1;
+
+    uint32_t cluster_size = fs->sectors_per_cluster * 512;
+    uint8_t *cluster_buf = kmalloc(cluster_size);
+    memset(cluster_buf, 0, cluster_size);
+
+    fat_dir_entry_t *dot = (fat_dir_entry_t*)&cluster_buf[0];
+    memcpy(dot->name, ".       ", 8);
+    memcpy(dot->ext, "   ", 3);
+    dot->attr = FAT_ATTR_DIRECTORY;
+    dot->cluster_high = (new_cluster >> 16) & 0xFFFF;
+    dot->cluster_low = new_cluster & 0xFFFF;
+
+    fat_dir_entry_t *dotdot = (fat_dir_entry_t*)&cluster_buf[32];
+    memcpy(dotdot->name, "..      ", 8);
+    memcpy(dotdot->ext, "   ", 3);
+    dotdot->attr = FAT_ATTR_DIRECTORY;
+    uint32_t parent_cluster = fnode->first_cluster;
+    if (parent_cluster == fs->bpb.root_cluster) parent_cluster = 0;
+    dotdot->cluster_high = (parent_cluster >> 16) & 0xFFFF;
+    dotdot->cluster_low = parent_cluster & 0xFFFF;
+
+    block_write(fs->dev, fat32_cluster_to_sector(fs, new_cluster), fs->sectors_per_cluster, cluster_buf);
+    kfree(cluster_buf);
+
+    return fat32_add_dirent(fs, fnode->first_cluster, name, new_cluster, FAT_ATTR_DIRECTORY, 0);
+}
+
+static int fat32_vfs_touch(fs_node_t *node, const char *name, uint32_t mode) {
+    (void)mode;
+    fat32_vfs_node_t *fnode = (fat32_vfs_node_t*)node->ptr;
+    fat32_fs_t *fs = fnode->fs;
+    return fat32_add_dirent(fs, fnode->first_cluster, name, 0, FAT_ATTR_ARCHIVE, 0);
+}
+
 static uint32_t fat32_vfs_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     fat32_vfs_node_t *fnode = (fat32_vfs_node_t*)node->ptr;
     return fat32_read_inode_data(fnode->fs, fnode->first_cluster, offset, size, buffer);
 }
 
 static void fat32_vfs_close(fs_node_t *node) {
-    if (node->ptr) kfree(node->ptr);
-    // Note: We don't kfree(node) because it might be managed elsewhere, but usually VFS nodes are kfreed on close if they were kmalloced.
-    // In this OS, it seems vfs_close doesn't necessarily kfree the fs_node_t itself, but let's check ext2_vfs_close.
-    // ext2_vfs_close does: if (vnode->ino != EXT2_ROOT_INO) kfree(vnode);
-    kfree(node); 
+    if (!node || !node->ptr) return;
+    fat32_vfs_node_t *fnode = (fat32_vfs_node_t*)node->ptr;
+    
+    // Prevent freeing the root directory node which should stay mounted
+    if (fnode->first_cluster == fnode->fs->bpb.root_cluster) {
+        return;
+    }
+
+    kfree(fnode); 
 }
 
 static fs_node_t *fat32_create_vfs_node(fat32_fs_t *fs, uint32_t first_cluster, const char *name, uint32_t flags, uint32_t size) {
@@ -288,6 +419,8 @@ static fs_node_t *fat32_create_vfs_node(fat32_fs_t *fs, uint32_t first_cluster, 
     vnode->ptr = fnode;
     vnode->read = fat32_vfs_read;
     vnode->write = fat32_vfs_write;
+    vnode->mkdir = fat32_vfs_mkdir;
+    vnode->touch = fat32_vfs_touch;
     vnode->readdir = fat32_vfs_readdir;
     vnode->finddir = fat32_vfs_finddir;
     vnode->close = fat32_vfs_close;
