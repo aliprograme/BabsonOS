@@ -43,15 +43,17 @@ void initScheduler(void)
 
 void *createTask(void (*entry_point)(void))
 {
-    void *kmallocAdd = kmalloc(sizeof(Task));
-    Task *newTask = (Task *)kmallocAdd;
+    Task *newTask = (Task *)kmalloc(sizeof(Task));
     newTask->id = nextTaskId++;
+    newTask->tgid = newTask->id;
+    newTask->parent = currentTask;
+    newTask->child_wait_queue = NULL;
 
     newTask->pageDirectory = (uint32_t)memGetCurrentPageDir();
     newTask->isUser = 0;
     newTask->heap_end = 0;
     newTask->mmap_base = 0;
-    newTask->state = 1; // Explicit state initialization
+    newTask->state = TASK_STATE_RUNNING;
 
     uint32_t stack_alloc = (uint32_t)kmalloc(4096);
     uint32_t *stack = (uint32_t *)(stack_alloc + 4096);
@@ -75,7 +77,6 @@ void *createTask(void (*entry_point)(void))
     *(--stack) = 0;                     // ESI
     *(--stack) = 0;                     // EDI
 
-    // Standardize segments across all tasks to prevent corruption on context switch pops
     *(--stack) = 0x10;                  // GS
     *(--stack) = 0x10;                  // FS
     *(--stack) = 0x10;                  // ES
@@ -91,28 +92,27 @@ void *createTask(void (*entry_point)(void))
     newTask->next = taskListHead->next;
     taskListHead->next = newTask;
 
-    return kmallocAdd;
+    return newTask;
 }
 
 void *createUserTaskWithPageDir(void (*entry)(void), uint32_t *pageDir, uint32_t user_stack)
 {
-    void *kmallocAdd = kmalloc(sizeof(Task));
-    Task *newTask = (Task *)kmallocAdd;
+    Task *newTask = (Task *)kmalloc(sizeof(Task));
 
     newTask->id = nextTaskId++;
     newTask->tgid = newTask->id;
     newTask->parent = currentTask;
     newTask->child_wait_queue = NULL;
     newTask->pageDirectory = (uint32_t)pageDir;
-    newTask->heap_end = 0x40000000; // Start heap at 1GB
-    newTask->mmap_base = 0x80000000; // Start mmap region at 2GB 
+    newTask->heap_end = 0x40000000;
+    newTask->mmap_base = 0x80000000;
     newTask->isUser = 1;
     newTask->state = TASK_STATE_RUNNING; 
 
-    uint32_t kstack = (uint32_t)kmalloc(4096); // Allocate kernel stack for this user task
-    newTask->kstack = kstack + 4096; // Point to top of kernel stack 
+    uint32_t kstack = (uint32_t)kmalloc(4096);
+    newTask->kstack = kstack + 4096;
 
-    uint32_t *stack = (uint32_t *)newTask->kstack; // Start at top of kernel stack and build downward
+    uint32_t *stack = (uint32_t *)newTask->kstack;
 
     *(--stack) = 0x23;            // SS
     *(--stack) = user_stack;      // ESP
@@ -120,24 +120,24 @@ void *createUserTaskWithPageDir(void (*entry)(void), uint32_t *pageDir, uint32_t
     *(--stack) = 0x1B;            // CS
     *(--stack) = (uint32_t)entry; // EIP
 
-    *(--stack) = 0;               // Error Code
-    *(--stack) = 32;              // Interrupt Vector
+    *(--stack) = 0;
+    *(--stack) = 32;
 
-    *(--stack) = 0;               // EAX
-    *(--stack) = 0;               // ECX
-    *(--stack) = 0;               // EDX
-    *(--stack) = 0;               // EBX
-    *(--stack) = 0;               // ESP placeholder
-    *(--stack) = 0;               // EBP
-    *(--stack) = 0;               // ESI
-    *(--stack) = 0;               // EDI
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
+    *(--stack) = 0;
 
-    *(--stack) = 0x23;            // GS
-    *(--stack) = 0x23;            // FS
-    *(--stack) = 0x23;            // ES
-    *(--stack) = 0x23;            // DS
+    *(--stack) = 0x23;
+    *(--stack) = 0x23;
+    *(--stack) = 0x23;
+    *(--stack) = 0x23;
 
-    newTask->esp = (uint32_t)stack; // Set ESP to point to our crafted userland stack frame
+    newTask->esp = (uint32_t)stack;
 
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
     {
@@ -146,7 +146,7 @@ void *createUserTaskWithPageDir(void (*entry)(void), uint32_t *pageDir, uint32_t
 
     newTask->next = taskListHead->next; 
     taskListHead->next = newTask;
-    return kmallocAdd;
+    return newTask;
 }
 
 uint32_t schedule(uint32_t current_esp)
@@ -164,11 +164,11 @@ uint32_t schedule(uint32_t current_esp)
     do
     {
         currentTask = currentTask->next;
-        if (currentTask->state == 1)
+        if (currentTask->state == TASK_STATE_RUNNING)
             break;
     } while (currentTask != start);
 
-    if (currentTask->state != 1)
+    if (currentTask->state != TASK_STATE_RUNNING)
         currentTask = start;
 
     memChangePageDir((uint32_t *)currentTask->pageDirectory);
@@ -188,59 +188,71 @@ int killTask(int pid)
     if (taskListHead == NULL)
         return -1;
 
-    Task *prev = taskListHead;
     Task *curr = taskListHead;
+    Task *prev = NULL;
 
-    do
-    {
-        if (curr->id == pid)
-        {
-            prev->next = curr->next;
-            if (curr == taskListHead)
-                taskListHead = curr->next;
-
-            curr->state = TASK_STATE_DEAD;
-            if (curr->parent)
-            {
-                wake_up_all(&curr->parent->child_wait_queue);
-            }
-
-            if (curr != currentTask)
-            {
-                for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
-                {
-                    if (curr->fd_table[i])
-                    {
-                        vfs_close_for_task(curr, i);
-                    }
-                }
-                kfree((void *)(curr->kstack - 4096));
-
-                // Check if other threads are using this page directory
-                int threads_left = 0;
-                Task *t = taskListHead;
-                do {
-                    if (t != curr && t->pageDirectory == curr->pageDirectory) {
-                        threads_left = 1;
-                        break;
-                    }
-                    t = t->next;
-                } while (t != taskListHead);
-
-                if (!threads_left && curr->pageDirectory && curr->pageDirectory != (uint32_t)memGetCurrentPageDir())
-                {
-                    memFreePageDir((uint32_t *)curr->pageDirectory);
-                }
-                kfree(curr);
-                printf("[TASK]: Process %d clean teardown successful.\n", pid);
-            }
-            return 0;
+    // Find the task and its predecessor in the circular list
+    Task *t = taskListHead;
+    bool found = false;
+    do {
+        if (t->next->id == pid) {
+            prev = t;
+            curr = t->next;
+            found = true;
+            break;
         }
-        prev = curr;
-        curr = curr->next;
-    } while (curr != taskListHead);
+        t = t->next;
+    } while (t != taskListHead);
 
-    return -1;
+    if (!found) return -1;
+
+    // Special case: killing the only task in the list (should not happen due to pid 0/1 check)
+    if (curr == prev) {
+        taskListHead = NULL;
+    } else {
+        prev->next = curr->next;
+        if (curr == taskListHead)
+            taskListHead = curr->next;
+    }
+
+    curr->state = TASK_STATE_DEAD;
+    if (curr->parent)
+    {
+        wake_up_all(&curr->parent->child_wait_queue);
+    }
+
+    if (curr != currentTask)
+    {
+        for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+        {
+            if (curr->fd_table[i])
+            {
+                vfs_close_for_task(curr, i);
+            }
+        }
+        kfree((void *)(curr->kstack - 4096));
+
+        // Check if other threads are using this page directory
+        int threads_left = 0;
+        Task *t_check = taskListHead;
+        if (t_check) {
+            do {
+                if (t_check->pageDirectory == curr->pageDirectory) {
+                    threads_left = 1;
+                    break;
+                }
+                t_check = t_check->next;
+            } while (t_check != taskListHead);
+        }
+
+        if (!threads_left && curr->pageDirectory && curr->pageDirectory != (uint32_t)memGetCurrentPageDir())
+        {
+            memFreePageDir((uint32_t *)curr->pageDirectory);
+        }
+        kfree(curr);
+        printf("[TASK]: Process %d clean teardown successful.\n", pid);
+    }
+    return 0;
 }
 
 void listProcesses(void)
@@ -271,7 +283,7 @@ int sys_find_pid(int pid)
     Task *t = taskListHead;
     do
     {
-        if (t->id == pid && t->state == 1)
+        if (t->id == pid && (t->state == TASK_STATE_RUNNING || t->state == TASK_STATE_WAITING))
             return 1;
         t = t->next;
     } while (t != taskListHead);
@@ -291,6 +303,7 @@ int sys_fork(void *r)
     child->id = nextTaskId++;
     child->tgid = child->id;
     child->parent = currentTask;
+    child->child_wait_queue = NULL;
     child->pageDirectory = (uint32_t)new_pd;
     child->heap_end = currentTask->heap_end;
     child->mmap_base = currentTask->mmap_base;
@@ -322,17 +335,17 @@ int sys_fork(void *r)
     taskListHead->next = child;
 
     return child->id;
-    }
+}
 
-    int sys_thread_create(void (*entry)(void), void *arg, void *user_stack)
-    {
+int sys_thread_create(void (*entry)(void), void *arg, void *user_stack)
+{
     Task *newTask = (Task *)kmalloc(sizeof(Task));
 
     newTask->id = nextTaskId++;
-    newTask->tgid = currentTask->tgid; // Share thread group ID
+    newTask->tgid = currentTask->tgid;
     newTask->parent = currentTask;
     newTask->child_wait_queue = NULL;
-    newTask->pageDirectory = currentTask->pageDirectory; // Share address space
+    newTask->pageDirectory = currentTask->pageDirectory;
     newTask->heap_end = currentTask->heap_end;
     newTask->mmap_base = currentTask->mmap_base;
     newTask->isUser = 1;
@@ -341,11 +354,15 @@ int sys_fork(void *r)
     uint32_t kstack = (uint32_t)kmalloc(4096); 
     newTask->kstack = kstack + 4096; 
 
+    uint32_t *u_stack = (uint32_t *)user_stack;
+    *(--u_stack) = (uint32_t)arg;
+    *(--u_stack) = 0; 
+    uint32_t new_user_esp = (uint32_t)u_stack;
+
     uint32_t *stack = (uint32_t *)newTask->kstack;
 
-    // Set up userland stack frame
     *(--stack) = 0x23;            // SS
-    *(--stack) = (uint32_t)user_stack; // ESP
+    *(--stack) = new_user_esp;    // ESP
     *(--stack) = 0x202;           // EFLAGS
     *(--stack) = 0x1B;            // CS
     *(--stack) = (uint32_t)entry; // EIP
@@ -356,7 +373,7 @@ int sys_fork(void *r)
     *(--stack) = 0;               // EAX
     *(--stack) = 0;               // ECX
     *(--stack) = 0;               // EDX
-    *(--stack) = (uint32_t)arg;   // EBX (Standard ABI: first arg in ebx)
+    *(--stack) = (uint32_t)arg;   // EBX
     *(--stack) = 0;               // ESP placeholder
     *(--stack) = 0;               // EBP
     *(--stack) = 0;               // ESI
@@ -404,18 +421,20 @@ void sleep_on(WaitQueue** q)
 
 void wake_up(WaitQueue** q)
 {
-    if (!*q) return;
+    if (!q || !*q) return;
 
     WaitQueue* node = *q;
     *q = node->next;
 
-    node->task->state = TASK_STATE_RUNNING;
+    if (node->task && node->task->state == TASK_STATE_WAITING) {
+        node->task->state = TASK_STATE_RUNNING;
+    }
     kfree(node);
 }
 
 void wake_up_all(WaitQueue** q)
 {
-    while (*q)
+    while (q && *q)
     {
         wake_up(q);
     }

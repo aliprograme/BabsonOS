@@ -7,7 +7,7 @@
 typedef struct {
     int locked;
     int owner_tid;
-    WaitQueue* waiters;
+    WaitQueue* waiters; // Linked list of waiting tasks
 } Mutex;
 
 #define MAX_MUTEXES 128

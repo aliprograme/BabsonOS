@@ -59,10 +59,10 @@ int sys_mutex_lock(int handle, void* regs)
     if (__sync_lock_test_and_set(&m->locked, 1))
     {
         task_sleep(&m->waiters);
-        // Retry the syscall when woken up
+        // Retry the syscall when woken up. 
+        // Do NOT modify r->eax here, as it must remain SYS_MUTEX_LOCK for the retry..
         r->eip -= 2;
-        r->eax = schedule((uint32_t)r);
-        return r->eax;
+        return (int)schedule((uint32_t)r);
     }
     
     m->owner_tid = currentTask->id;

@@ -304,6 +304,21 @@ $USER_LD -T user/linker.ld \
     user/build/malloc.o \
     user/build/stdlib.o
 
+# ---------------- FETCH1 ----------------
+echo "[USER] Building FETCH1..."
+$USER_CC $CFLAGS -c user/programs/fetch1.c -o user/build/fetch1.o
+
+echo "[USER] Linking FETCH1..."
+$USER_LD -T user/linker.ld \
+    -o initrd/fetch1 \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/fetch1.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 # ---------------- GRUB-INSTALL ----------------
 echo "[USER] Building GRUB-INSTALL..."
 $USER_CC $CFLAGS -c user/programs/grub-install.c -o user/build/grub-install.o

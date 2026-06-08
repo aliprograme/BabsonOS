@@ -20,8 +20,8 @@ typedef struct WaitQueue {
 
 struct Task {
     int id;              // Thread ID (TID)
-    int tgid;            // Thread Group ID (PID)
-    uint32_t esp;
+    int tgid;            // Thread Group ID (PID).
+    uint32_t esp;        // Saved stack pointer for context switching
     uint32_t kstack;     // Top of kernel stack for this task
     int isUser;          // Flag for Ring 3 vs Ring 0
     uint32_t state;      // Task state (e.g., RUNNING, DEAD, WAITING)

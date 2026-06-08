@@ -21,7 +21,7 @@ void thread_entry(void *arg)
         sys_mutex_unlock(mutex);
         sys_yield();
     }
-    sys_print("Thread finished\n");
+    printf("Thread %d finished\n", id);
     sys_thread_exit();
 }
 
@@ -33,15 +33,13 @@ int main(int argc, char **argv)
     void *stack1 = malloc(4096) + 4096;
     void *stack2 = malloc(4096) + 4096;
 
-    sys_thread_create(thread_entry, (void*)1, stack1);
-    sys_thread_create(thread_entry, (void*)2, stack2);
+    int tid1 = sys_thread_create(thread_entry, (void*)1, stack1);
+    int tid2 = sys_thread_create(thread_entry, (void*)2, stack2);
 
-    for (int i = 0; i < 10; i++)
-    {
-        sys_yield();
-    }
+    sys_wait(tid1);
+    sys_wait(tid2);
 
-    sys_print("Main thread: Final counter value is likely 10\n");
+    printf("Main thread: Both threads finished. Final counter value is likely %d\n", counter);
     sys_mutex_destroy(mutex);
     return 0;
 }
