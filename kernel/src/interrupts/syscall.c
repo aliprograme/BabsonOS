@@ -489,8 +489,8 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         uint8_t *user_buf = (uint8_t *)regs->ecx;
         uint16_t max_len = (uint16_t)regs->edx;
 
-        // Sanity limit: 4KB max per recv
-        if (max_len > 4096)
+        // Sanity limit: 16KB max per recv
+        if (max_len > 16384)
         {
             regs->eax = (uint32_t)-1;
             break;

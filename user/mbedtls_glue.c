@@ -9,27 +9,29 @@
 #include "stdlib.h"
 #include <stdint.h>
 
+#include "mbedtls/net_sockets.h"
+
 /* ── Network callbacks ───────────────────────────────────────────────────── */
 
 int babson_net_recv(void *ctx, unsigned char *buf, size_t len)
 {
     int fd = *(int *)ctx;
-    if (len > 65535) len = 65535;
+    if (len > 16384) len = 16384;
     int ret = sys_recv(fd, buf, (uint16_t)len);
     if (ret < 0)
-        return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+        return MBEDTLS_ERR_NET_RECV_FAILED;
     if (ret == 0)
-        return MBEDTLS_ERR_SSL_CONN_EOF;
+        return MBEDTLS_ERR_NET_CONN_RESET;
     return ret;
 }
 
 int babson_net_send(void *ctx, const unsigned char *buf, size_t len)
 {
     int fd = *(int *)ctx;
-    if (len > 65535) len = 65535;
+    if (len > 16384) len = 16384;
     int ret = sys_send(fd, buf, (uint16_t)len);
     if (ret < 0)
-        return MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+        return MBEDTLS_ERR_NET_SEND_FAILED;
     return ret;
 }
 
