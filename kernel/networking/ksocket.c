@@ -284,8 +284,7 @@ int ksocket_send(int ksock_id, const void *data, uint16_t len)
     ksocket_t *s = &ksockets[ksock_id];
 
     if (s->type == SOCK_STREAM) {
-        if (s->state != KSOCK_CONNECTED) {
-            printf("[KSOCK]: send on non-connected TCP socket %d\n", ksock_id);
+        if (s->state != KSOCK_CONNECTED && s->state != KSOCK_CLOSING) {
             return -1;
         }
         return tcp_send(s->tcp_sock_id, data, len);

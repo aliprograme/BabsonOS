@@ -246,7 +246,7 @@ int tcp_send(int sock_id, const void *data, uint16_t len)
 
     struct tcp_socket *s = &sockets[sock_id];
 
-    if (s->state != TCP_ESTABLISHED)
+    if (s->state != TCP_ESTABLISHED && s->state != TCP_CLOSE_WAIT)
         return -1;
 
     if (len > TCP_BUF_SIZE - s->tx_len)
