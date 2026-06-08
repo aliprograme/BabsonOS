@@ -369,6 +369,13 @@ echo "[USER] Building BROWSER..."
 $USER_CC $CFLAGS -c user/programs/browser.c -o user/build/browser.o
 
 echo "[USER] Linking BROWSER..."
+MBEDTLS_OBJS="user/build/mbedtls_glue.o"
+for src in $MBEDTLS_SRCS; do
+    MBEDTLS_OBJS="$MBEDTLS_OBJS user/build/mbedtls_$src.o"
+done
+
+LIBGCC=$($USER_CC -print-libgcc-file-name)
+
 $USER_LD -T user/linker.ld \
     -o initrd/browser \
     user/build/crt0.o \
@@ -377,7 +384,9 @@ $USER_LD -T user/linker.ld \
     user/build/browser.o \
     user/build/string.o \
     user/build/malloc.o \
-    user/build/stdlib.o
+    user/build/stdlib.o \
+    $MBEDTLS_OBJS \
+    $LIBGCC
 
 # ---------------- CURL ----------------
 echo "[USER] Building CURL..."
