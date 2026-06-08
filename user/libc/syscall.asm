@@ -19,6 +19,12 @@ global sys_yield
 global sys_wait
 global sys_kbhit
 global sys_get_ticks
+global sys_thread_create
+global sys_thread_exit
+global sys_mutex_create
+global sys_mutex_lock
+global sys_mutex_unlock
+global sys_mutex_destroy
 
 global sys_open
 global sys_close
@@ -114,6 +120,12 @@ SYS_LISTEN      equ 36
 SYS_ACCEPT      equ 37
 SYS_DNS_RESOLVE equ 38
 SYS_GET_TICKS   equ 45
+SYS_THREAD_CREATE equ 46
+SYS_THREAD_EXIT   equ 47
+SYS_MUTEX_CREATE  equ 48
+SYS_MUTEX_LOCK    equ 49
+SYS_MUTEX_UNLOCK  equ 50
+SYS_MUTEX_DESTROY equ 51
 
 SYS_GFX_PIXEL   equ 60
 SYS_GFX_LINE    equ 61
@@ -258,6 +270,43 @@ sys_kbhit:
 
 sys_get_ticks:
     mov eax, SYS_GET_TICKS
+    int 0x80
+    ret
+
+; ---------------- THREADING ----------------
+sys_thread_create:
+    mov eax, SYS_THREAD_CREATE
+    mov ebx, [esp + 4]   ; entry
+    mov ecx, [esp + 8]   ; arg
+    mov edx, [esp + 12]  ; stack_top
+    int 0x80
+    ret
+
+sys_thread_exit:
+    mov eax, SYS_THREAD_EXIT
+    int 0x80
+    ret
+
+sys_mutex_create:
+    mov eax, SYS_MUTEX_CREATE
+    int 0x80
+    ret
+
+sys_mutex_lock:
+    mov eax, SYS_MUTEX_LOCK
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+sys_mutex_unlock:
+    mov eax, SYS_MUTEX_UNLOCK
+    mov ebx, [esp + 4]
+    int 0x80
+    ret
+
+sys_mutex_destroy:
+    mov eax, SYS_MUTEX_DESTROY
+    mov ebx, [esp + 4]
     int 0x80
     ret
 

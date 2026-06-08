@@ -117,6 +117,14 @@ void sys_heap(void);
 void sys_help(void);
 uint32_t sys_get_ticks(void);
 
+/* ---------------- THREADING ---------------- */
+int sys_thread_create(void (*entry)(void *), void *arg, void *stack_top);
+void sys_thread_exit(void);
+int sys_mutex_create(void);
+int sys_mutex_lock(int handle);
+int sys_mutex_unlock(int handle);
+int sys_mutex_destroy(int handle);
+
 /* ---------------- NETWORKING ---------------- */
 int sys_socket(int domain, int type, int protocol);
 int sys_connect(int sockfd, unsigned int dst_ip, unsigned short dst_port);

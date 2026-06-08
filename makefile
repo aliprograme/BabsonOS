@@ -42,6 +42,7 @@ shell.o \
 memory.o kmalloc.o \
 tarfs.o \
 task.o \
+sync.o \
 exec.o \
 rtc.o \
 vfs.o dev.o syscall.o \
@@ -88,6 +89,7 @@ kernel:
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/kmalloc.c -o kmalloc.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/tarfs.c -o tarfs.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/task.c -o task.o
+	$(CC) $(CFLAGS) -c $(SRC_DIR)/sync.c -o sync.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/exec.c -o exec.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/rtc.c -o rtc.o
 	$(CC) $(CFLAGS) -c $(SRC_DIR)/vfs.c -o vfs.o
@@ -200,4 +202,4 @@ run:
     -netdev tap,id=net0,ifname=tap0,script=no,downscript=no \
     -boot order=d -serial stdio
 
-.PHONY: all clean boot kernel link image prepare disk_image copy_programs run
+.PHONY: all clean boot kernel link image prepare disk_image copy_programs runge prepare disk_image copy_programs run

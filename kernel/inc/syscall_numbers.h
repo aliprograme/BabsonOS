@@ -54,6 +54,12 @@
 #define SYS_LSEEK      43
 #define SYS_GET_DEV_SIZE 44
 #define SYS_GET_TICKS    45
+#define SYS_THREAD_CREATE 46
+#define SYS_THREAD_EXIT   47
+#define SYS_MUTEX_CREATE  48
+#define SYS_MUTEX_LOCK    49
+#define SYS_MUTEX_UNLOCK  50
+#define SYS_MUTEX_DESTROY 51
 
 /* Graphics */
 #define SYS_GFX_PIXEL 60

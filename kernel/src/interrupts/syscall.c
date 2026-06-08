@@ -18,6 +18,7 @@
 #include "framebuffer.h"
 #include "input.h"
 #include "gfx.h"
+#include "sync.h"
 #include "kping.h"
 #include "keyboard_buffer.h"
 
@@ -215,7 +216,11 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         int pid = regs->ebx;
         if (sys_find_pid(pid))
         {
-            regs->eip -= 2;
+            task_sleep(&currentTask->child_wait_queue);
+            // We'll be woken up when a child dies. 
+            // We need to re-check if the specific PID we want is gone.
+            // Adjust EIP to retry this syscall after wake up.
+            regs->eip -= 2; 
             return schedule((uint32_t)regs);
         }
         regs->eax = 0;
@@ -621,12 +626,46 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         }
         break;
     }
+case SYS_GET_TICKS:
+    regs->eax = (uint32_t)getTicks();
+    break;
 
-    case SYS_GET_TICKS:
-        regs->eax = (uint32_t)getTicks();
+case SYS_THREAD_CREATE:
+{
+    void (*entry)(void) = (void (*)(void))regs->ebx;
+    void *arg = (void *)regs->ecx;
+    void *user_stack = (void *)regs->edx;
+    regs->eax = sys_thread_create(entry, arg, user_stack);
+    break;
+}
+
+case SYS_THREAD_EXIT:
+    killTask(currentTask->id);
+    return schedule(0);
+
+case SYS_MUTEX_CREATE:
+    regs->eax = sys_mutex_create();
+    break;
+
+    case SYS_MUTEX_LOCK:
+    {
+        uint32_t ret = sys_mutex_lock(regs->ebx, regs);
+        if (ret > 0xFFFF) // It's an ESP (context switch)
+            return ret;
+        regs->eax = ret;
         break;
+    }
 
-    case SYS_HELP:
+case SYS_MUTEX_UNLOCK:
+    regs->eax = sys_mutex_unlock(regs->ebx);
+    break;
+
+case SYS_MUTEX_DESTROY:
+    regs->eax = sys_mutex_destroy(regs->ebx);
+    break;
+
+case SYS_HELP:
+
         printf("Available commands:\n");
         printf("  help                    - Display this menu\n");
         printf("  clear                   - Clear the terminal screen\n");

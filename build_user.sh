@@ -456,4 +456,19 @@ $USER_LD -dynamic-linker /tarfs/ld-babson.so \
     user/build/test_dynamic.o \
     -Linitrd -lc
     
+# ---------------- TEST_THREAD ----------------
+echo "[USER] Building TEST_THREAD..."
+$USER_CC $CFLAGS -c user/programs/test_thread.c -o user/build/test_thread.o
+
+echo "[USER] Linking TEST_THREAD..."
+$USER_LD -T user/linker.ld \
+    -o initrd/test_thread \
+    user/build/crt0.o \
+    user/build/syscall.o \
+    user/build/stdio.o \
+    user/build/test_thread.o \
+    user/build/string.o \
+    user/build/malloc.o \
+    user/build/stdlib.o
+
 echo "[USER] Done."
