@@ -35,6 +35,7 @@
 #define SYS_MOUNT 28
 #define SYS_UMOUNT 29
 #define SYS_TOUCH 30
+#define SYS_GET_TICKS 45
 
 /* Networking - TCP/UDP Sockets */
 #define SYS_SOCKET 31
@@ -114,6 +115,7 @@ void sys_uptime(void);
 void sys_free(void);
 void sys_heap(void);
 void sys_help(void);
+uint32_t sys_get_ticks(void);
 
 /* ---------------- NETWORKING ---------------- */
 int sys_socket(int domain, int type, int protocol);

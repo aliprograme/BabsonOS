@@ -150,8 +150,8 @@ image:
 # DISK IMAGE (FAT16)
 # =========================
 disk_image:
-	@echo "Creating 10MB raw disk image..."
-# 	dd if=/dev/zero of=disk.img bs=1M count=10
+	@echo "Creating 30MB raw disk image..."
+# 	dd if=/dev/zero of=disk.img bs=1M count=30
 # 	@echo "Formatting EXT2 filesystem..."
 # 	mkfs.ext2 -F disk.img
 

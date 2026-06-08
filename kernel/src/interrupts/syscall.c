@@ -4,6 +4,7 @@
 #include "util.h"
 #include "vga.h"
 #include "vfs.h"
+#include "block.h"
 #include "task.h"
 #include "timer.h"
 #include "memory.h"
@@ -607,6 +608,23 @@ uint32_t syscall_handler(struct InterruptRegisters *regs)
         regs->eax = vfs_lseek((int)regs->ebx, (int)regs->ecx, (int)regs->edx);
         break;
     }
+
+    case SYS_GET_DEV_SIZE:
+    {
+        const char *path = (const char *)regs->ebx;
+        fs_node_t *node = vfs_lookup(path);
+        if (node && (node->flags & 0x07) == VFS_BLOCKDEVICE) {
+            block_device_t *dev = (block_device_t *)node->ptr;
+            regs->eax = dev->total_sectors;
+        } else {
+            regs->eax = 0;
+        }
+        break;
+    }
+
+    case SYS_GET_TICKS:
+        regs->eax = (uint32_t)getTicks();
+        break;
 
     case SYS_HELP:
         printf("Available commands:\n");

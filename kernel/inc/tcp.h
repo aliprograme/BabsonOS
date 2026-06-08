@@ -17,9 +17,8 @@ struct eth_header;
 // (TX + RX), so 16 sockets = 64 KB of buffer space — acceptable for a kernel.
 #define TCP_MAX_SOCKETS     16
 
-// TX and RX ring buffer sizes per socket.  Must be a power of two so the
-// modulo wrapping reduces to a cheap bitwise AND.
-#define TCP_BUF_SIZE        2048
+// TX and RX ring buffer sizes per socket.
+#define TCP_BUF_SIZE        16384
 #define TCP_BUF_MASK        (TCP_BUF_SIZE - 1)
 
 // Maximum Segment Size we advertise in our SYN/SYN-ACK.

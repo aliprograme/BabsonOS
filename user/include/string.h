@@ -15,6 +15,7 @@ char *strncpy(char *dest, const char *src, int n);
 int strncasecmp(const char *s1, const char *s2, int n);
 void *memset(void *dest, int value, uint32_t size);
 void *memcpy(void *dest, const void *src, uint32_t size);
+void *memmove(void *dest, const void *src, uint32_t size);
 int memcmp(const void *a, const void *b, uint32_t size);
 
 #endif

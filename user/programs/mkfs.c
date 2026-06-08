@@ -9,6 +9,7 @@ extern int sys_read(int fd, char* buf, int size);
 extern int sys_close(int fd);
 extern void sys_print(const char* str);
 extern int sys_lseek(int fd, int offset, int whence);
+extern uint32_t sys_get_dev_size(const char *path);
 
 // --- EXT2 Configuration Constants ---
 #define EXT2_SUPER_MAGIC 0xEF53
@@ -102,6 +103,21 @@ static void local_memcpy(void *dest, const void *src, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) d[i] = s[i];
 }
 
+static void print_num(uint32_t num) {
+    char buf[12];
+    int i = 10;
+    buf[11] = '\0';
+    if (num == 0) {
+        sys_print("0");
+        return;
+    }
+    while (num > 0 && i >= 0) {
+        buf[i--] = (char)('0' + (num % 10));
+        num /= 10;
+    }
+    sys_print(&buf[i + 1]);
+}
+
 static int get_menu_selection() {
     char input_buf[16];
     local_memset(input_buf, 0, 16);
@@ -115,7 +131,7 @@ static int get_menu_selection() {
     return -1;
 }
 
-static uint8_t fs_buffer[4096 * 5]; // 20KB for first 5 blocks
+static uint8_t fs_buffer[4096 * 6]; 
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -152,6 +168,15 @@ int main(int argc, char **argv) {
         return -1;
     }
 
+    uint32_t total_sectors = sys_get_dev_size(target_partition);
+    if (total_sectors == 0) {
+        sys_print("[MKFS ERROR]: Could not detect partition size.\n");
+        return -1;
+    }
+    sys_print("Detected partition size: ");
+    print_num(total_sectors);
+    sys_print(" sectors\n");
+
     if (fs_choice == 1) {
         sys_print("\n\n[MKFS]: Preparing target logical node: ");
         sys_print(target_partition);
@@ -165,15 +190,16 @@ int main(int argc, char **argv) {
         
         local_memset(fs_buffer, 0, sizeof(fs_buffer));
 
-        // Block 0: Superblock (at offset 1024 even if block size is 4096)
+        uint32_t total_blocks = total_sectors / 8; 
+
         struct ext2_superblock *sb = (struct ext2_superblock *)(&fs_buffer[1024]);
         sb->s_inodes_count = 1024;               
-        sb->s_blocks_count = 10240; // 40MB             
+        sb->s_blocks_count = total_blocks;              
         sb->s_r_blocks_count = 0;
-        sb->s_free_blocks_count = 10240 - 5;     
+        sb->s_free_blocks_count = total_blocks - 6;     
         sb->s_free_inodes_count = 1024 - 11;     
         sb->s_first_data_block = 0;             
-        sb->s_log_block_size = 2;               // 4096 bytes
+        sb->s_log_block_size = 2;               
         sb->s_log_frag_size = 2;                
         sb->s_blocks_per_group = 32768;          
         sb->s_frags_per_group = 32768;
@@ -183,11 +209,6 @@ int main(int argc, char **argv) {
         sb->s_errors = EXT2_ERRORS_RES;
         sb->s_rev_level = 0;                    
 
-        // Block 0: Group Descriptor follows Superblock in block 0 if block size > 1024
-        // But standard says it's in the block AFTER the superblock block.
-        // For 4096 block size, SB is in Block 0 (offset 1024).
-        // BGDT starts at Block 1 (offset 4096).
-        
         struct ext2_group_desc *bg = (struct ext2_group_desc *)(&fs_buffer[4096 * 1]);
         bg->bg_block_bitmap = 2;                
         bg->bg_inode_bitmap = 3;                
@@ -196,14 +217,11 @@ int main(int argc, char **argv) {
         bg->bg_free_inodes_count = sb->s_free_inodes_count;
         bg->bg_used_dirs_count = 1;             
 
-        // Block 2: Block Allocation Bitmap
-        fs_buffer[4096 * 2 + 0] = 0x3F; // Blocks 0-5 used
+        fs_buffer[4096 * 2 + 0] = 0x3F; 
 
-        // Block 3: Inode Allocation Bitmap
         fs_buffer[4096 * 3 + 0] = 0xFF;
         fs_buffer[4096 * 3 + 1] = 0x07;
 
-        // Block 4: Inode Table
         struct ext2_inode *inode_table = (struct ext2_inode *)(&fs_buffer[4096 * 4]);
         struct ext2_inode *root_inode = &inode_table[1]; 
         
@@ -214,12 +232,9 @@ int main(int argc, char **argv) {
         root_inode->i_blocks = 8;               
         root_inode->i_block[0] = 5;             
 
-        // Block 5: Root Directory (will write separately)
-        
         sys_print("[MKFS]: Committing file system structures to disk target...\n");
         sys_write(fd, fs_buffer, 4096 * 5);
 
-        // Write Block 5 (Root Dir)
         local_memset(fs_buffer, 0, 4096);
         uint8_t *dir_block = fs_buffer;
         uint32_t dir_offset = 0;
@@ -258,21 +273,21 @@ int main(int argc, char **argv) {
         uint8_t sector[512];
         local_memset(sector, 0, 512);
 
-        // FAT32 BPB
         sector[0] = 0xEB; sector[1] = 0x3C; sector[2] = 0x90; 
         local_memcpy(&sector[3], "MSDOS5.0", 8);
         
         *(uint16_t*)&sector[11] = 512;  
-        sector[13] = 1;                
+        sector[13] = 8; // 8 sectors per cluster (4KB)
         *(uint16_t*)&sector[14] = 32;   
         sector[16] = 2;                
         *(uint16_t*)&sector[17] = 0;    
         *(uint16_t*)&sector[19] = 0;    
         sector[21] = 0xF8;             
         *(uint16_t*)&sector[22] = 0;    
-        *(uint32_t*)&sector[32] = 65536; 
+        *(uint32_t*)&sector[32] = total_sectors; 
         
-        *(uint32_t*)&sector[36] = 512;  
+        uint32_t fat_size = (total_sectors / (8 * 128)) + 1;
+        *(uint32_t*)&sector[36] = fat_size;  
         *(uint32_t*)&sector[44] = 2;    
         *(uint16_t*)&sector[48] = 1;    
         *(uint16_t*)&sector[50] = 6;    
@@ -295,7 +310,7 @@ int main(int argc, char **argv) {
         sys_print("[MKFS]: Initializing FAT tables...\n");
         sys_lseek(fd, 32 * 512, 0); 
         sys_write(fd, sector, 512);
-        sys_lseek(fd, (32 + 512) * 512, 0);
+        sys_lseek(fd, (32 + fat_size) * 512, 0);
         sys_write(fd, sector, 512);
 
         sys_close(fd);

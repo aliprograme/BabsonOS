@@ -67,7 +67,7 @@ typedef struct fs_node {
     touch_type_t touch;
     
     void *ptr;         // Special pointer: target node for symlinks, mounted root for mountpoints
-    struct fs_node *mount;  // mounted fs root
+    struct fs_node *mount;  // mounted fs root.
 } fs_node_t;
 
 // --- Directory Entry Structure ---

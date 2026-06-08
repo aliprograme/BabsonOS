@@ -52,6 +52,8 @@
 #define SYS_KBHIT      41
 #define SYS_MMAP       42
 #define SYS_LSEEK      43
+#define SYS_GET_DEV_SIZE 44
+#define SYS_GET_TICKS    45
 
 /* Graphics */
 #define SYS_GFX_PIXEL 60

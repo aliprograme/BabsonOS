@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     sys_print("\n=== BabsonOS Interactive FDISK ===\n");
     sys_print("Target storage device: ");
     sys_print(device);
-    sys_print("\nTotal capacity: 10 MB (20480 Sectors)\n\n");
+    sys_print("\nTotal capacity: 30 MB (61440 Sectors)\n\n");
 
     // 1. Prompt user for number of partitions
     sys_print("How many primary partitions would you like to create? (1-4): ");
@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
 
     // Track layout boundaries dynamically 
     uint32_t current_lba = 2048; // Starting offset (1 MB reserved cushion)
-    const uint32_t max_sectors = 20480;
+    const uint32_t max_sectors = 61440; // Total sectors in our 30 MB disk image
 
     // 3. Collect size properties for each partition block sequentially
     for (int i = 0; i < num_parts; i++) {

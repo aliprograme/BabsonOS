@@ -46,7 +46,7 @@ static void print_permissions(uint32_t mode)
 
 void initTarfs(uint32_t physical_start, uint32_t physical_end)
 {
-    tarfs_size = physical_end - physical_start; //this give us the size of the intrd.tar eg 70kb
+    tarfs_size = physical_end - physical_start; //this give us the size of the intrd.tar eg 70kb.
     uint32_t page_count = (tarfs_size + 4095) / 4096; //page count will then be 70000+4095/4096 = 18 pages the 4095 is just a padding space 
 
     // Map the ramdisk's physical frames into dedicated virtual address space..

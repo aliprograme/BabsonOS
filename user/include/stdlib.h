@@ -2,6 +2,7 @@
 #define STDLIB_H
 
 #include "stdint.h"
+#include "stddef.h"
 
 int atoi(const char *str);
 void* malloc(uint32_t size);

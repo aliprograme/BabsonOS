@@ -194,7 +194,7 @@ static int root_touch(fs_node_t *node, const char *name, uint32_t mode)
     new_file_node->write   = root_write;
     new_file_node->ptr     = (void *)new_file_data; // Bind back pure file structure data
 
-    // 4. Register within the parent directory structure slots
+    // 4. Register within the parent directory structure slots.
     parent_dir->children[parent_dir->child_count++] = new_file_node;
     return 0;
 }
@@ -341,7 +341,6 @@ void vfs_init()
     fs_root->ptr = (void *)root_dir;
 }
 
-// 🔥 UPDATED: Dynamic mount point finder
 int vfs_mount_to(const char *target_path, fs_node_t *fs_root_node)
 {
     if (!target_path || !fs_root_node) return -1;
@@ -376,7 +375,7 @@ int vfs_mount_to(const char *target_path, fs_node_t *fs_root_node)
     return 0;
 }
 
-// Keep legacy wrapper for internal kernel initialization fallback if needed
+// Keeping legacy wrapper for internal kernel initialization fallback if needed
 void vfs_mount(fs_node_t *node)
 {
     if (!fs_root) return;

@@ -10,7 +10,6 @@ typedef struct
     block_device_t base;        // Must be first so we can safely cast pointers
     block_device_t *master_dev; // Pointer back to the raw physical device (/dev/hda)
     uint32_t start_lba;         // The true absolute sector where this slice begins
-    uint32_t total_sectors;     // Total size boundary protection
 } partition_device_t;
 
 /**
@@ -20,7 +19,7 @@ static bool partition_read(block_device_t *dev, uint32_t lba, uint32_t count, vo
 {
     partition_device_t *part = (partition_device_t *)dev;
 
-    if (lba + count > part->total_sectors)
+    if (lba + count > dev->total_sectors)
     {
         printf("[MBR]: Partition Bound Error: Read request out of bounds!\n");
         return false;
@@ -36,7 +35,7 @@ static bool partition_write(block_device_t *dev, uint32_t lba, uint32_t count, c
 {
     partition_device_t *part = (partition_device_t *)dev;
 
-    if (lba + count > part->total_sectors)
+    if (lba + count > dev->total_sectors)
     {
         printf("[MBR]: Partition Bound Error: Write request out of bounds!\n");
         return false;
@@ -72,13 +71,6 @@ void block_scan_partitions(block_device_t *master_dev, const char *master_name)
                master_name, mbr->signature);
         return;
     }
-    // In mbr.c -> block_scan_partitions()
-    if (mbr->signature != 0xAA55)
-    {
-        printf("MBR Scan: %s has no valid signature. Got: 0x%x\n", master_name, (uint32_t)mbr->signature);
-        return;
-    }
-    
 
     for (int i = 0; i < 4; i++)
     {
@@ -101,12 +93,12 @@ void block_scan_partitions(block_device_t *master_dev, const char *master_name)
         memset(part_dev, 0, sizeof(partition_device_t));
 
         part_dev->base.sector_size = master_dev->sector_size;
+        part_dev->base.total_sectors = part->sector_count;
         part_dev->base.read = partition_read;
         part_dev->base.write = partition_write;
 
         part_dev->master_dev = master_dev;
         part_dev->start_lba = part->start_lba;
-        part_dev->total_sectors = part->sector_count;
 
         // Manually build string names ("hda" + partition index) without relying on sprintf
         char part_name[32];

@@ -1,4 +1,5 @@
 #include "stdint.h"
+#include "stddef.h"
 
 /* Standard ELF 32-bit Structural Formats */
 typedef struct {

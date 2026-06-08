@@ -30,6 +30,7 @@
 #define _STDIO_H
 
 #include "stdint.h"
+#include "stddef.h"
 #include "syscall.h"
 #include "string.h"
 #include "stdarg.h"

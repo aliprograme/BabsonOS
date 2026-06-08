@@ -33,11 +33,11 @@ static void dev_close(fs_node_t *node) {
 
 static uint32_t hda_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     block_device_t *dev = (block_device_t *)node->ptr;
-    if (!dev || !dev->read) return 0;
+    if (!dev || !dev->read || size == 0) return 0;
 
     uint32_t sector_size = dev->sector_size;
     uint32_t start_sector = offset / sector_size;
-    uint32_t end_sector   = (offset + size) / sector_size;
+    uint32_t end_sector   = (offset + size - 1) / sector_size;
     uint32_t sector_count = end_sector - start_sector + 1;
 
     uint8_t *temp = kmalloc(sector_count * sector_size);
@@ -55,11 +55,11 @@ static uint32_t hda_read(fs_node_t *node, uint32_t offset, uint32_t size, uint8_
 
 static uint32_t hda_write(fs_node_t *node, uint32_t offset, uint32_t size, uint8_t *buffer) {
     block_device_t *dev = (block_device_t *)node->ptr;
-    if (!dev || !dev->write) return 0;
+    if (!dev || !dev->write || size == 0) return 0;
 
     uint32_t sector_size = dev->sector_size;
     uint32_t start_sector = offset / sector_size;
-    uint32_t end_sector   = (offset + size) / sector_size;
+    uint32_t end_sector   = (offset + size - 1) / sector_size;
     uint32_t sector_count = end_sector - start_sector + 1;
 
     uint8_t *temp = kmalloc(sector_count * sector_size);

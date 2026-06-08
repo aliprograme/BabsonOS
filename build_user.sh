@@ -5,10 +5,27 @@ USER_CC=i686-elf-gcc
 USER_LD=i686-elf-ld
 NASM=nasm
 
-CFLAGS="-ffreestanding -nostdlib -Wall -Wextra -O0 -I./user/include -m32"
+CFLAGS="-ffreestanding -nostdlib -Wall -Wextra -O0 -I./user/include -I./user/mbedtls/include -m32"
 
 mkdir -p user/build
 mkdir -p initrd
+
+echo "[USER] Building mbedTLS..."
+MBEDTLS_SRCS="aes.c asn1parse.c asn1write.c bignum.c cipher.c cipher_wrap.c \
+              constant_time.c ctr_drbg.c entropy.c entropy_poll.c error.c gcm.c \
+              md.c md5.c oid.c pk.c pk_wrap.c pkparse.c platform.c platform_util.c \
+              rsa.c rsa_internal.c sha256.c sha512.c \
+              ecp.c ecp_curves.c ecdh.c ecdsa.c \
+              ssl_cli.c ssl_ciphersuites.c ssl_msg.c ssl_tls.c \
+              x509.c x509_crt.c"
+
+for src in $MBEDTLS_SRCS; do
+    echo "  Compiling mbedtls/library/$src..."
+    $USER_CC $CFLAGS -c user/mbedtls/library/$src -o user/build/mbedtls_$src.o
+done
+
+echo "  Compiling user/mbedtls_glue.c..."
+$USER_CC $CFLAGS -c user/mbedtls_glue.c -o user/build/mbedtls_glue.o
 
 echo "[USER] Building CRT..."
 $NASM -f elf32 user/crt/crt0.asm -o user/build/crt0.o
@@ -367,6 +384,13 @@ echo "[USER] Building CURL..."
 $USER_CC $CFLAGS -c user/programs/curl.c -o user/build/curl.o
 
 echo "[USER] Linking CURL..."
+MBEDTLS_OBJS="user/build/mbedtls_glue.o"
+for src in $MBEDTLS_SRCS; do
+    MBEDTLS_OBJS="$MBEDTLS_OBJS user/build/mbedtls_$src.o"
+done
+
+LIBGCC=$($USER_CC -print-libgcc-file-name)
+
 $USER_LD -T user/linker.ld \
     -o initrd/curl \
     user/build/crt0.o \
@@ -375,7 +399,9 @@ $USER_LD -T user/linker.ld \
     user/build/curl.o \
     user/build/string.o \
     user/build/malloc.o \
-    user/build/stdlib.o
+    user/build/stdlib.o \
+    $MBEDTLS_OBJS \
+    $LIBGCC
 
 # ---------------- BPM ----------------
 echo "[USER] Building BPM..."

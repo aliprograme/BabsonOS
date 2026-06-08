@@ -47,7 +47,7 @@ typedef enum {
 // Per-socket receive ring buffer.
 // Data arriving from the network is stored here until userspace calls recv().
 // Uses a simple head/tail ring so no memmove is needed on drain.
-#define KSOCK_RXBUF_SIZE 4096
+#define KSOCK_RXBUF_SIZE 16384
 #define KSOCK_RXBUF_MASK (KSOCK_RXBUF_SIZE - 1)
 
 // =============================================================================

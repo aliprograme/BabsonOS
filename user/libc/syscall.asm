@@ -18,6 +18,7 @@ global sys_find_pid
 global sys_yield
 global sys_wait
 global sys_kbhit
+global sys_get_ticks
 
 global sys_open
 global sys_close
@@ -42,6 +43,7 @@ global sys_recv
 global sys_bind
 global sys_listen
 global sys_dns_resolve
+global sys_get_dev_size
 
 global sys_gfx_pixel
 global sys_gfx_line
@@ -102,6 +104,7 @@ SYS_UMOUNT     equ 29
 SYS_TOUCH      equ 30
 SYS_MMAP       equ 42
 SYS_LSEEK      equ 43
+SYS_GET_DEV_SIZE equ 44
 SYS_SOCKET      equ 31
 SYS_CONNECT     equ 32
 SYS_SEND        equ 33
@@ -110,6 +113,7 @@ SYS_BIND        equ 35
 SYS_LISTEN      equ 36
 SYS_ACCEPT      equ 37
 SYS_DNS_RESOLVE equ 38
+SYS_GET_TICKS   equ 45
 
 SYS_GFX_PIXEL   equ 60
 SYS_GFX_LINE    equ 61
@@ -252,6 +256,11 @@ sys_kbhit:
     int 0x80
     ret
 
+sys_get_ticks:
+    mov eax, SYS_GET_TICKS
+    int 0x80
+    ret
+
 ; ---------------- OPEN ----------------
 sys_open:
     mov eax, SYS_OPEN
@@ -373,6 +382,12 @@ sys_lseek:
     mov ebx, [esp + 4]
     mov ecx, [esp + 8]
     mov edx, [esp + 12]
+    int 0x80
+    ret
+
+sys_get_dev_size:
+    mov eax, SYS_GET_DEV_SIZE
+    mov ebx, [esp + 4]
     int 0x80
     ret
 
